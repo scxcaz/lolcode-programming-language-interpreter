@@ -11,6 +11,7 @@ class LOLCodeIDE:
         self.current_file = None
 
         self._setup_styles()
+        self._build_ui()
 
     def _setup_styles(self):
         style = ttk.Style()
