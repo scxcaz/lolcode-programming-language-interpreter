@@ -94,12 +94,20 @@ class LOLCodeIDE:
         self.token_table.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
     def load_file(self):
-        #Opens a file dialog filtered for .lol files and loads content into the editor.
+        """Opens a file dialog strictly for .lol files and validates the extension."""
         filepath = filedialog.askopenfilename(
             title="Select a LOLCode File",
-            filetypes=[("LOLCode Files", "*.lol"), ("All Files", "*.*")],
+            filetypes=[("LOLCode Files", "*.lol")],
         )
         if not filepath:
+            return
+
+        # ensure the file ends with .lol (case-insensitive)
+        if not filepath.lower().endswith(".lol"):
+            messagebox.showerror(
+                "Invalid File Type",
+                "LOLCode source files must have the .lol extension.",
+            )
             return
 
         try:
