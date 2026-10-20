@@ -17,6 +17,12 @@ class LOLCodeIDE:
         style = ttk.Style()
         if "clam" in style.theme_names():
             style.theme_use("clam")
+
+        bg_color = style.lookup("TFrame", "background")
+
+        self.root.configure(bg=bg_color)
+
+        style.configure(".", background=bg_color, font=("Segoe UI", 10))
         style.configure("Treeview.Heading", font=("Segoe UI", 10, "bold"))
         style.configure("Treeview", font=("Consolas", 10), rowheight=24)
 
