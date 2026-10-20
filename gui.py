@@ -93,6 +93,29 @@ class LOLCodeIDE:
         table_scroll.pack(side=tk.RIGHT, fill=tk.Y)
         self.token_table.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
+    def load_file(self):
+        #Opens a file dialog filtered for .lol files and loads content into the editor.
+        filepath = filedialog.askopenfilename(
+            title="Select a LOLCode File",
+            filetypes=[("LOLCode Files", "*.lol"), ("All Files", "*.*")],
+        )
+        if not filepath:
+            return
+
+        try:
+            with open(filepath, "r", encoding="utf-8") as file:
+                content = file.read()
+
+            self.editor.delete("1.0", tk.END)
+            self.editor.insert("1.0", content)
+
+            self.current_file = filepath
+            self.file_label.config(
+                text=os.path.basename(filepath), foreground="black"
+            )
+        except Exception as e:
+            messagebox.showerror("Error Loading File", f"Could not read file:\n{e}")
+
 if __name__ == "__main__":
     # Linux/Ubuntu users: if tkinter is missing, run `sudo apt-get install python3-tk`
     root = tk.Tk()
