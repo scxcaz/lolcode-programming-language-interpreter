@@ -94,7 +94,7 @@ class LOLCodeIDE:
         self.token_table.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
     def load_file(self):
-        """Opens a file dialog strictly for .lol files and validates the extension."""
+        # Opens a file dialog strictly for .lol files and validates the extension.
         filepath = filedialog.askopenfilename(
             title="Select a LOLCode File",
             filetypes=[("LOLCode Files", "*.lol")],
@@ -123,6 +123,22 @@ class LOLCodeIDE:
             )
         except Exception as e:
             messagebox.showerror("Error Loading File", f"Could not read file:\n{e}")
+
+    def run_lexer(self):
+        # Fetches code from the editor, runs the lexer stub, and updates the table.
+        # Get all text from the editor (excluding newline)
+        source_code = self.editor.get("1.0", "end-1c")
+
+        # Clear existing rows in the token table
+        for item in self.token_table.get_children():
+            self.token_table.delete(item)
+
+        # TODO: Replace this with the actual lexer function
+        tokens = self.dummy_lexer_stub(source_code)
+
+        # Populate the table with returned (lexeme, classification) pairs
+        for lexeme, token_type in tokens:
+            self.token_table.insert("", tk.END, values=(lexeme, token_type))
 
 if __name__ == "__main__":
     # Linux/Ubuntu users: if tkinter is missing, run `sudo apt-get install python3-tk`
