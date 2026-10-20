@@ -20,7 +20,7 @@ class LOLCodeIDE:
         style.configure("Treeview", font=("Consolas", 10), rowheight=24)
 
     def _build_ui(self):
-        # --- Top Toolbar ---
+        # Top Toolbar
         toolbar = ttk.Frame(self.root, padding=(10, 8))
         toolbar.pack(side=tk.TOP, fill=tk.X)
 
@@ -143,7 +143,7 @@ class LOLCodeIDE:
     def dummy_lexer_stub(self, code):
         # Placeholder for your actual lexical analyzer.
         # Should return a list of tuples: [(lexeme, classification), ...]
-        
+
         # Dummy return just to verify the Run button and UI table work
         return [
             ("HAI", "Code Delimiter"),
