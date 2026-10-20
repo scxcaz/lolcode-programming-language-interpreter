@@ -11,7 +11,6 @@ class LOLCodeIDE:
         self.current_file = None
 
         self._setup_styles()
-        self._build_ui()
 
     def _setup_styles(self):
         style = ttk.Style()
@@ -20,7 +19,79 @@ class LOLCodeIDE:
         style.configure("Treeview.Heading", font=("Segoe UI", 10, "bold"))
         style.configure("Treeview", font=("Consolas", 10), rowheight=24)
 
+    def _build_ui(self):
+        # --- Top Toolbar ---
+        toolbar = ttk.Frame(self.root, padding=(10, 8))
+        toolbar.pack(side=tk.TOP, fill=tk.X)
 
+        self.load_btn = ttk.Button(
+            toolbar, text="Open .lol File", command=self.load_file
+        )
+        self.load_btn.pack(side=tk.LEFT, padx=(0, 10))
+
+        self.file_label = ttk.Label(
+            toolbar, text="No file loaded", foreground="gray"
+        )
+        self.file_label.pack(side=tk.LEFT)
+
+        self.run_btn = ttk.Button(
+            toolbar, text="▶ Run Lexer", command=self.run_lexer
+        )
+        self.run_btn.pack(side=tk.RIGHT)
+
+        # Paned Workspace
+        paned_window = ttk.PanedWindow(self.root, orient=tk.HORIZONTAL)
+        paned_window.pack(fill=tk.BOTH, expand=True, padx=10, pady=(0, 10))
+
+        # Left Pane: Code Editor
+        editor_frame = ttk.LabelFrame(paned_window, text="LOLCode Editor", padding=5)
+        paned_window.add(editor_frame, weight=3)
+
+        editor_scroll = ttk.Scrollbar(editor_frame, orient=tk.VERTICAL)
+        self.editor = tk.Text(
+            editor_frame,
+            wrap=tk.NONE,
+            font=("Consolas", 11),
+            undo=True,
+            yscrollcommand=editor_scroll.set,
+            padx=8,
+            pady=8,
+        )
+        editor_scroll.config(command=self.editor.yview)
+
+        editor_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self.editor.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+        # sample code for testing
+        sample_code = (
+            "HAI\n"
+            "    WAZZUP\n"
+            '        I HAS A var ITZ "Hello LOLCode"\n'
+            "    BUHBYE\n"
+            "    VISIBLE var\n"
+            "KTHXBYE\n"
+        )
+        self.editor.insert("1.0", sample_code)
+
+        # Right Pane: Lexeme Output Table
+        lexer_frame = ttk.LabelFrame(paned_window, text="Lexemes / Tokens", padding=5)
+        paned_window.add(lexer_frame, weight=2)
+
+        table_scroll = ttk.Scrollbar(lexer_frame, orient=tk.VERTICAL)
+        self.token_table = ttk.Treeview(
+            lexer_frame,
+            columns=("lexeme", "type"),
+            show="headings",
+            yscrollcommand=table_scroll.set,
+        )
+        self.token_table.heading("lexeme", text="Lexeme")
+        self.token_table.heading("type", text="Classification")
+        self.token_table.column("lexeme", width=140, anchor=tk.W)
+        self.token_table.column("type", width=180, anchor=tk.W)
+
+        table_scroll.config(command=self.token_table.yview)
+        table_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self.token_table.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
 if __name__ == "__main__":
     # Linux/Ubuntu users: if tkinter is missing, run `sudo apt-get install python3-tk`
