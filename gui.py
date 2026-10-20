@@ -140,6 +140,24 @@ class LOLCodeIDE:
         for lexeme, token_type in tokens:
             self.token_table.insert("", tk.END, values=(lexeme, token_type))
 
+    def dummy_lexer_stub(self, code):
+        # Placeholder for your actual lexical analyzer.
+        # Should return a list of tuples: [(lexeme, classification), ...]
+        
+        # Dummy return just to verify the Run button and UI table work
+        return [
+            ("HAI", "Code Delimiter"),
+            ("WAZZUP", "Variable Declaration Delimiter"),
+            ("I HAS A", "Variable Declaration"),
+            ("var", "Variable Identifier"),
+            ("ITZ", "Variable Initialization"),
+            ('"Hello LOLCode"', "YARN Literal"),
+            ("BUHBYE", "Variable Declaration Delimiter"),
+            ("VISIBLE", "Output Keyword"),
+            ("var", "Variable Identifier"),
+            ("KTHXBYE", "Code Delimiter"),
+        ]
+
 if __name__ == "__main__":
     # Linux/Ubuntu users: if tkinter is missing, run `sudo apt-get install python3-tk`
     root = tk.Tk()
