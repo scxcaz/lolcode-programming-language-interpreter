@@ -100,7 +100,7 @@ def tokenize(source_code):
         has_code = False
 
         while len(line) > 0:             
-            len = line.lstrip()
+            line = line.lstrip()
             if not line:
                 break
 
@@ -123,11 +123,26 @@ def tokenize(source_code):
             matched = False
 
             for token_type, pattern in TOKEN_SPECS:         # uses the token specs (above), to check every pattern
+                match = re.match(pattern, line)             # checks if the current pattern matches the start of line
                 
-
-
-
+                if match:
+                    lexeme = match.group(0)                 # puts the matched text in lexeme
+                    
+                    # adds the matched token and its details to the list
+                    tokens.append({"type": token_type,
+                                  "value": lexeme,
+                                  "line": line_num
+                    })
+                    
+                    line = line[len(lexeme):]               # removes matched lexeme from the line
+                    matched = True
+                    break
             
-            
-
-
+            if not matched:
+                print("Lexeme not recognized at line", line_num)
+                break
+                
+        line_num += 1
+    
+    
+    return tokens
