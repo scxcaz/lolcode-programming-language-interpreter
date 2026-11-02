@@ -75,10 +75,11 @@ TOKEN_SPECS = [                                     # note, i used \b since when
     ("I IZ",               r'^I IZ\b'),
     ("MKAY",               r'^MKAY\b'),
     ("AN",                 r'^AN(?!\s+YR\b)\b'),
-    ("AN YR",              r'^AN YR\b'),
-    ("AN",                 r'^AN(?!\s+YR\b)\b'),
-    ("AN YR",              r'^AN YR\b'),
+    ("AN YR",              r'^AN YR\b')
 ]
+
+
+IDENTIFIER_PATTERN = r"^[a-zA-Z][a-zA-Z0-9_]*\b"
 
 
 
@@ -86,7 +87,7 @@ TOKEN_SPECS = [                                     # note, i used \b since when
 def tokenize(source_code):
     tokens = []                            # holds a dictionary per line has type (what identifier is this / comment), value (actual text), and line (line number)
 
-    is_multiline = False
+    is_multiline = False                   # keeps track if lexer is inside an OBTW-TLDR comment
     line_num = 1
     
     lines = source_code.splitlines()        # split per line instead of per word
@@ -97,26 +98,23 @@ def tokenize(source_code):
             line_num += 1
             continue
 
-        has_code = False
-
         while len(line) > 0:             
             line = line.lstrip()
             if not line:
                 break
-
-            # ---- handles multiline ----- #
-            if is_multiline:                    #tbd
+            
+            # ignores multiline comments: "OBTW" and every line after it until it sees "TLDR"
+            if is_multiline:
+                if re.match(r'^TLDR\b', line):
+                    is_multiline = False
                 break
 
+            if re.match(r'^OBTW\b', line):
+                is_multiline = True
+                break
 
-            # --- check for comments --- #
-            if re.match(r'^OBTW\b', line):      # checks if this is a comment
-                tokens.append({"type": "OBTW", "value": "OBTW", "line": line_num})
-                line = line[4:].lstrip()
-                continue
-
+            # ignores comments: "BTW" and everything after it
             if re.match(r'^BTW\b', line):
-                tokens.append({"type": "BTW", "value": "BTW", "line": line_num})
                 break
 
             # --- match standard tokens ----#
@@ -136,11 +134,26 @@ def tokenize(source_code):
                     
                     line = line[len(lexeme):]               # removes matched lexeme from the line
                     matched = True
-                    break
+                    break                
             
             if not matched:
-                print("Lexeme not recognized at line", line_num)
-                break
+                identifier_match = re.match(IDENTIFIER_PATTERN, line)           # checks if the text starts with a valid identifier
+            
+                # same process with above (except for identifier)
+                if identifier_match:
+                    lexeme = identifier_match.group(0)
+                    
+                    tokens.append({
+                        "type": "Identifier",
+                        "value": lexeme,
+                        "line": line_num
+                    })
+                
+                    line = line[len(lexeme):]
+                    matched = True
+                else:
+                    print("Lexeme not recognized at line", line_num)
+                    break
                 
         line_num += 1
     
