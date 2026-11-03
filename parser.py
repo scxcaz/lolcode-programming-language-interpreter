@@ -274,3 +274,180 @@ def parse_boolean_expr(tokens, token_index):
     return None
 
 
+#<comparison_expr> ::= BOTH SAEM <expression> AN <expression> | DIFFRINT <expression> AN <expression>
+def parse_comparison_expr(tokens, token_index):
+    if token_index >= len(tokens):
+        return None
+    
+    t_type = tokens[token_index]["type"]
+    if t_type in ("BOTH SAEM", "DIFFRINT"):
+        token_index += 1
+        token_index = parse_expression(tokens, token_index)
+        if token_index is None or token_index >= len(tokens) or tokens[token_index]["type"] != "AN":
+            return None
+        token_index += 1
+        return parse_expression(tokens, token_index)
+
+    return None
+
+
+# <typecast_expr> ::= MAEK <expression> A <type> | MAEK <expression> <type>
+
+def parse_typecast_expr(tokens, token_index):
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "MAEK":
+        return None
+    token_index += 1
+
+    token_index = parse_expression(tokens, token_index)
+    if token_index is None:
+        return None
+
+    # optional, no return when not A
+    if token_index < len(tokens) and tokens[token_index]["type"] == "A":
+        token_index += 1
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "TYPE Literal":
+        return None
+
+    return token_index + 1
+
+
+
+# <typecast_stmt> ::= <variable> IS NOW A <type>
+
+def parse_typecast_stmt(tokens, token_index):
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
+        return None
+    token_index += 1
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "IS NOW A":
+        return None
+    token_index += 1
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "TYPE Literal":
+        return None
+
+    return token_index + 1
+
+# <assignment_stmt> ::= <variable> R <literal> | <variable> R <variable> | <variable> R <expression>
+def parse_assignment_stmt(tokens, token_index):
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
+        return None
+    token_index += 1
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "R":
+        return None
+    token_index += 1
+
+    return parse_expression(tokens, token_index)
+
+
+# <if_then_stmt> ::= <expression> <linebreak> O RLY? <linebreak> <if_clause> <else_clause> OIC
+
+def parse_if_then_stmt(tokens, token_index):
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
+        return None
+    
+    while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
+        token_index += 1
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "O RLY?":
+        return None
+    token_index += 1
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
+        return None
+    
+    while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
+        token_index += 1
+
+    # <if_clause> ::= YA RLY <linebreak> <statement_list>
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "YA RLY":
+        return None
+    token_index += 1
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
+        return None
+    
+    while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
+        token_index += 1
+
+    # YA RLY until we found no wai/oic
+    while token_index < len(tokens) and tokens[token_index]["type"] not in ("NO WAI", "OIC"):
+       
+        token_index += 1 
+
+    # else clause
+    if token_index < len(tokens) and tokens[token_index]["type"] == "NO WAI":
+        token_index += 1
+        if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
+            return None
+        while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
+            token_index += 1
+        
+        while token_index < len(tokens) and tokens[token_index]["type"] != "OIC":
+            token_index += 1 
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "OIC":
+        return None
+
+    return token_index + 1
+
+
+
+# switch case
+# <switch_case_stmt> ::= WTF? <linebreak> <case_list> <default_case> OIC
+
+
+def parse_switch_case_stmt(tokens, token_index):
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "WTF?":
+        return None
+    token_index += 1
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
+        return None
+    
+    while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
+        token_index += 1
+
+    # <case_list> / <case_stmt>
+    # <case_stmt> ::= OMG <literal> <lineberak> <statement_list>
+    has_case = False
+    while token_index < len(tokens) and tokens[token_index]["type"] == "OMG":
+        has_case = True
+        token_index += 1 
+        
+        # Must be followed by a literal
+        literal_types = ["NUMBR Literal", "NUMBAR Literal", "YARN Literal", "TROOF Literal"]
+        if token_index >= len(tokens) or tokens[token_index]["type"] not in literal_types:
+            return None
+        token_index += 1
+
+        if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
+            return None
+        while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
+            token_index += 1
+
+        # Parse case body until next OMG, OMGWTF, or OIC
+        while token_index < len(tokens) and tokens[token_index]["type"] not in ("OMG", "OMGWTF", "OIC"):
+            token_index += 1 # Placeholder for statement parsing
+
+    if not has_case:
+        return None
+
+    # <default_case> ::= OMGWTF <linebreak> <statement_list>
+    if token_index < len(tokens) and tokens[token_index]["type"] == "OMGWTF":
+        token_index += 1
+        if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
+            return None
+        while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
+            token_index += 1
+        
+        while token_index < len(tokens) and tokens[token_index]["type"] != "OIC":
+            token_index += 1 # Placeholder for default body statement parsing
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "OIC":
+        return None
+
+    return token_index + 1
+
