@@ -151,36 +151,47 @@ def parse(tokens):
     token_index = 0
     
     if len(tokens) == 0:
-        return False
+        return token_index
+
+    # Skip any leading newlines before HAI 
+    while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
+        token_index += 1
+
+    if token_index >= len(tokens):
+        return token_index
     
     # main program must start with HAI
     if tokens[token_index]["type"] != "HAI":
-        return False
+        return token_index
 
     token_index += 1
     
     if token_index >= len(tokens):
-        return False
+        return token_index
 
     if tokens[token_index]["type"] != "NEWLINE":
-        return False
+        return token_index
     
     # skips additional newlines after HAI
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
         token_index += 1
     
     # variable declarations    
-    token_index = parse_wazzup(tokens, token_index, stop_tokens={"KTHXBYE"})
+    token_index = parse_wazzup(tokens, token_index)
 
     if token_index is None:
-        return False
+        return token_index
 
+    token_index = parse_statement_list(tokens, token_index, stop_tokens={"KTHXBYE"})
+    if token_index is None:
+        return token_index
+    
     # reached the end without finding KTHXBYE
     if token_index >= len(tokens):
-        return False
+        return token_index
 
     if tokens[token_index]["type"] != "KTHXBYE":
-        return False
+        return token_index
 
     token_index += 1
 
@@ -192,7 +203,7 @@ def parse(tokens):
     if token_index == len(tokens):
         return True
     
-    return False
+    return token_index
 
 
 
