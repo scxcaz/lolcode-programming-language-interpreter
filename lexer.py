@@ -1,0 +1,172 @@
+"""Lexer for the LOLCODE subset described in the project specification."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+
+@dataclass
+class LexError(ValueError):
+    message: str
+    line: int
+    column: int
+    lexeme: str = ""
+
+    def __str__(self) -> str:
+        suffix = f" near {self.lexeme!r}" if self.lexeme else ""
+        return f"Lexical error at line {self.line}, column {self.column}: {self.message}{suffix}"
+
+
+# Longest and more specific forms come first. Word boundaries prevent a
+# keyword from consuming the prefix of a longer identifier.
+TOKEN_SPECS = [
+    ("YARN Literal", r'^"[^"\r\n]*"'),
+    ("NUMBAR Literal", r"^-?[0-9]+\.[0-9]+\b"),
+    ("NUMBR Literal", r"^-?[0-9]+\b"),
+    ("TROOF Literal", r"^(?:WIN|FAIL)\b"),
+    ("TYPE Literal", r"^(?:NOOB|NUMBR|NUMBAR|YARN|TROOF)\b"),
+    ("HAI", r"^HAI\b"),
+    ("KTHXBYE", r"^KTHXBYE\b"),
+    ("WAZZUP", r"^WAZZUP\b"),
+    ("BUHBYE", r"^BUHBYE\b"),
+    ("BTW", r"^BTW\b"),
+    ("OBTW", r"^OBTW\b"),
+    ("TLDR", r"^TLDR\b"),
+    ("I HAS A", r"^I HAS A\b"),
+    ("ITZ", r"^ITZ\b"),
+    ("IS NOW A", r"^IS NOW A\b"),
+    ("SUM OF", r"^SUM OF\b"),
+    ("DIFF OF", r"^DIFF OF\b"),
+    ("PRODUKT OF", r"^PRODUKT OF\b"),
+    ("QUOSHUNT OF", r"^QUOSHUNT OF\b"),
+    ("MOD OF", r"^MOD OF\b"),
+    ("BIGGR OF", r"^BIGGR OF\b"),
+    ("SMALLR OF", r"^SMALLR OF\b"),
+    ("BOTH OF", r"^BOTH OF\b"),
+    ("EITHER OF", r"^EITHER OF\b"),
+    ("WON OF", r"^WON OF\b"),
+    ("BOTH SAEM", r"^BOTH SAEM\b"),
+    ("DIFFRINT", r"^DIFFRINT\b"),
+    ("ANY OF", r"^ANY OF\b"),
+    ("ALL OF", r"^ALL OF\b"),
+    ("SMOOSH", r"^SMOOSH\b"),
+    ("MAEK", r"^MAEK\b"),
+    ("VISIBLE", r"^VISIBLE\b"),
+    ("GIMMEH", r"^GIMMEH\b"),
+    ("O RLY?", r"^O RLY\?(?![A-Za-z0-9_])"),
+    ("YA RLY", r"^YA RLY\b"),
+    ("MEBBE", r"^MEBBE\b"),
+    ("NO WAI", r"^NO WAI\b"),
+    ("WTF?", r"^WTF\?(?![A-Za-z0-9_])"),
+    ("OMGWTF", r"^OMGWTF\b"),
+    ("OMG", r"^OMG\b"),
+    ("OIC", r"^OIC\b"),
+    ("IM IN YR", r"^IM IN YR\b"),
+    ("IM OUTTA YR", r"^IM OUTTA YR\b"),
+    ("UPPIN", r"^UPPIN\b"),
+    ("NERFIN", r"^NERFIN\b"),
+    ("TIL", r"^TIL\b"),
+    ("WILE", r"^WILE\b"),
+    ("HOW IZ I", r"^HOW IZ I\b"),
+    ("IF U SAY SO", r"^IF U SAY SO\b"),
+    ("FOUND YR", r"^FOUND YR\b"),
+    ("I IZ", r"^I IZ\b"),
+    ("GTFO", r"^GTFO\b"),
+    ("MKAY", r"^MKAY\b"),
+    ("AN YR", r"^AN YR\b"),
+    ("AN", r"^AN(?!\s+YR\b)\b"),
+    ("ITZ", r"^ITZ\b"),
+    ("R", r"^R\b"),
+    ("NOT", r"^NOT\b"),
+    ("A", r"^A\b"),
+    ("YR", r"^YR\b"),
+    ("PLUS", r"^\+"),
+]
+
+IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]*")
+
+
+def _token(token_type: str, value: str, line: int) -> dict[str, object]:
+    return {"type": token_type, "value": value, "line": line}
+
+
+def _comment_tail_is_valid(tail: str) -> bool:
+    tail = tail.strip()
+    return not tail or re.match(r"^BTW\b", tail) is not None
+
+
+def tokenize(source_code: str) -> list[dict[str, object]]:
+    """Return token dictionaries; malformed source raises :class:`LexError`."""
+    tokens: list[dict[str, object]] = []
+    in_multiline_comment = False
+    comment_start_line = 0
+
+    for line_number, raw_line in enumerate(source_code.splitlines(), start=1):
+        indent = len(raw_line) - len(raw_line.lstrip())
+        line = raw_line.lstrip()
+        column = indent + 1
+
+        if in_multiline_comment:
+            close = re.match(r"^TLDR\b", line)
+            if close:
+                tail = line[close.end():]
+                if not _comment_tail_is_valid(tail):
+                    raise LexError("TLDR must be on its own line", line_number, column + close.end(), tail.strip())
+                in_multiline_comment = False
+            tokens.append(_token("NEWLINE", "\n", line_number))
+            continue
+
+        opening = re.match(r"^OBTW\b", line)
+        if opening:
+            tail = line[opening.end():]
+            if not _comment_tail_is_valid(tail):
+                raise LexError("OBTW must be on its own line", line_number, column + opening.end(), tail.strip())
+            in_multiline_comment = True
+            comment_start_line = line_number
+            tokens.append(_token("NEWLINE", "\n", line_number))
+            continue
+
+        while line:
+            stripped = line.lstrip()
+            column += len(line) - len(stripped)
+            line = stripped
+            if not line:
+                break
+
+            if re.match(r"^BTW\b", line):
+                break
+            if re.match(r"^(?:OBTW|TLDR)\b", line):
+                marker = line.split()[0]
+                raise LexError(f"{marker} must be on its own line", line_number, column, marker)
+
+            matched = False
+            for token_type, pattern in TOKEN_SPECS:
+                match = re.match(pattern, line)
+                if match:
+                    lexeme = match.group(0)
+                    tokens.append(_token(token_type, lexeme, line_number))
+                    line = line[len(lexeme):]
+                    column += len(lexeme)
+                    matched = True
+                    break
+            if matched:
+                continue
+
+            identifier = IDENTIFIER_PATTERN.match(line)
+            if identifier:
+                lexeme = identifier.group(0)
+                tokens.append(_token("IDENTIFIER", lexeme, line_number))
+                line = line[len(lexeme):]
+                column += len(lexeme)
+                continue
+
+            snippet = line[:24]
+            raise LexError("unrecognized lexeme", line_number, column, snippet)
+
+        tokens.append(_token("NEWLINE", "\n", line_number))
+
+    if in_multiline_comment:
+        raise LexError("unterminated OBTW comment", comment_start_line, 1, "OBTW")
+
+    return tokens
