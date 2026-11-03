@@ -193,3 +193,84 @@ def parse(tokens):
         return True
     
     return False
+
+
+
+#-------- 
+
+# <smoosh_list> ::= <expression> AN <smoosh_list> | <expression> AN <expression>
+
+def parse_smoosh_list(tokens, token_index):
+    token_index = parse_expression(tokens, token_index)
+    if token_index is None:
+        return None
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "AN":
+        return None
+    token_index += 1
+
+    token_index = parse_expression(tokens, token_index)
+    if token_index is None:
+        return None
+
+    while token_index < len(tokens) and tokens[token_index]["type"] == "AN":
+        token_index += 1
+        token_index = parse_expression(tokens, token_index)
+        if token_index is None:
+            return None
+
+    return token_index
+
+
+# boolean expression and bool list (for ALL OF & ANY OF)
+
+def parse_bool_list(tokens, token_index):
+    token_index = parse_expression(tokens, token_index)
+    if token_index is None:
+        return None
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "AN":
+        return None
+    token_index += 1
+
+    token_index = parse_expression(tokens, token_index)
+    if token_index is None:
+        return None
+
+    while token_index < len(tokens) and tokens[token_index]["type"] == "AN":
+        token_index += 1
+        token_index = parse_expression(tokens, token_index)
+        if token_index is None:
+            return None
+
+    return token_index
+
+
+def parse_boolean_expr(tokens, token_index):
+    if token_index >= len(tokens):
+        return None
+
+    t_type = tokens[token_index]["type"]
+
+    if t_type in ("BOTH OF", "EITHER OF", "WON OF"):
+        token_index += 1
+        token_index = parse_expression(tokens, token_index)
+        if token_index is None or token_index >= len(tokens) or tokens[token_index]["type"] != "AN":
+            return None
+        token_index += 1
+        return parse_expression(tokens, token_index)
+
+    elif t_type == "NOT":
+        token_index += 1
+        return parse_expression(tokens, token_index)
+
+    elif t_type in ("ALL OF", "ANY OF"):
+        token_index += 1
+        token_index = parse_bool_list(tokens, token_index)
+        if token_index is None or token_index >= len(tokens) or tokens[token_index]["type"] != "MKAY":
+            return None
+        return token_index + 1
+
+    return None
+
+
