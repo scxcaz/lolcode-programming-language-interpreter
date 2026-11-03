@@ -1,4 +1,4 @@
-from interpreter import tokenize
+from lexer import tokenize
 
 
 def parse_literal(tokens, token_index):
