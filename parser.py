@@ -451,3 +451,142 @@ def parse_switch_case_stmt(tokens, token_index):
 
     return token_index + 1
 
+
+# loop stmt
+# <loop_stmt> ::= IM IN YR <label> <operation> YR <variable> <loop_condition> <linebreak> <statement_list> IM OUTTA YR <label>
+
+def parse_loop_stmt(tokens, token_index):
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "IM IN YR":
+        return None
+    token_index += 1
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
+        return None
+
+    start_label = tokens[token_index]["value"]
+    token_index += 1
+
+    #<operation>
+    if token_index >= len(tokens) or tokens[token_index]["type"] not in ("UPPIN", "NERFIN"):
+        return None
+    token_index += 1
+
+
+    # YR
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "YR":
+        return None
+    token_index += 1
+
+    # variable
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
+        return None
+    token_index += 1
+
+    # <loop_cond>
+    if token_index < len(tokens) and tokens[token_index]["type"] in ("TIL", "WILE"):
+        token_index += 1
+        token_index = parse_expression(tokens, token_index)
+        if token_index is None:
+            return None
+
+    #<linebreak>
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
+        return None
+    
+    while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
+        token_index += 1
+
+    #<statement_list>
+    while token_index < len(tokens) and tokens[token_index]["type"] != "IM OUTTA YR":
+        token_index += 1
+
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "IM OUTTA YR":
+        return None
+    token_index += 1
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
+        return None
+    
+    end_label = tokens[token_index]["value"]
+    if start_label != end_label:            # start label and end label must match
+        return None
+
+    return token_index + 1
+
+
+
+
+
+# function def
+#<function_def> ::= HOW IZ I <function_name> <parameter_list> <linebreak> <statement_list> IF U SAY SO
+
+# func call
+
+# return
+#<return_stmt> ::= FOUND YR <expression> | GTFO
+def parse_return_stmt(tokens, token_index):
+    if token_index >= len(tokens):
+        return None
+
+    t_type = tokens[token_index]["type"]
+
+    # either FOUND YR
+    if t_type == "FOUND YR":
+        token_index += 1
+        return parse_expression(tokens, token_index)
+
+    # or GTFO
+    elif t_type == "GTFO":
+        return token_index + 1
+
+    return None
+
+
+
+# parameter list 
+# <parameter_list> ::= YR <variable> <additional_params>
+# <additional_params> ::= AN YR <variable> <additional_params>
+def parse_parameter_list(tokens, token_index):
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "YR":
+        return token_index  
+    token_index += 1
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
+        return None
+    token_index += 1
+
+    # <additional_params> 
+    while token_index < len(tokens) and tokens[token_index]["type"] == "AN YR":
+        token_index += 1  # Consume "AN YR"
+
+        if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
+            return None
+        token_index += 1
+
+    return token_index
+
+# argument list
+# <argument_list> ::= YR <expression> <additional_args> 
+# <additional_args> ::= AN YR <expression> <additional_args> 
+
+def parse_argument_list(tokens, token_index):
+    # <argument_list>
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "YR":
+        return token_index  
+    token_index += 1
+
+    # expression
+    token_index = parse_expression(tokens, token_index)
+    if token_index is None:
+        return None
+
+    # <additional_args>
+    while token_index < len(tokens) and tokens[token_index]["type"] == "AN YR":
+        token_index += 1  # Consume "AN YR"
+
+        token_index = parse_expression(tokens, token_index)
+        if token_index is None:
+            return None
+
+    return token_index
