@@ -170,7 +170,7 @@ def parse(tokens):
         token_index += 1
     
     # variable declarations    
-    token_index = parse_wazzup(tokens, token_index)
+    token_index = parse_wazzup(tokens, token_index, stop_tokens={"KTHXBYE"})
 
     if token_index is None:
         return False
@@ -197,6 +197,117 @@ def parse(tokens):
 
 
 #-------- 
+# <print> ::= VISIBLE <output_list>
+# <output_list> ::= <expression> + <output_list> | <expression>
+def parse_print(tokens, token_index):
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "VISIBLE":
+        return None
+    token_index += 1
+
+    token_index = parse_expression(tokens, token_index)
+    if token_index is None:
+        return None
+
+    while token_index < len(tokens) and tokens[token_index]["type"] == "+":
+        token_index += 1  
+
+        token_index = parse_expression(tokens, token_index)
+        if token_index is None:
+            return None
+
+    return token_index
+
+
+# <input_stmt> ::= GIMMEH <variable>
+def parse_input_stmt(tokens, token_index):
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "GIMMEH":
+        return None
+    token_index += 1
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
+        return None
+    token_index += 1
+
+    return token_index
+
+
+# <statement_list> ::= <statement> <linebreak> <statement_list> | e
+def parse_statement_list(tokens, token_index, stop_tokens):     # stop tokens = closing keyword (KTHNXBYE, OIC, etc.)
+    while token_index < len(tokens):
+        if tokens[token_index]["type"] in stop_tokens:
+            return token_index
+
+        token_index = parse_statement(tokens, token_index)
+        if token_index is None:
+            return None
+
+        if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
+            return None
+        while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
+            token_index += 1
+
+    return token_index
+
+
+# <statement> ::= <print> | <assignment_stmt> | <if_then_stmt> | <switch_case_stmt> | <loop_stmt> | <function_call> | <return_stmt>
+
+
+def parse_statement(tokens, token_index):
+    if token_index >= len(tokens):
+        return None
+
+    t_type = tokens[token_index]["type"]
+
+    # Print
+    if t_type == "VISIBLE":
+        return parse_print(tokens, token_index)
+
+    # Input
+    elif t_type == "GIMMEH":
+        return parse_input_stmt(tokens, token_index)
+
+    # Switch-Case
+    elif t_type == "WTF?":
+        return parse_switch_case_stmt(tokens, token_index)
+
+    # Loop
+    elif t_type == "IM IN YR":
+        return parse_loop_stmt(tokens, token_index)
+
+    # Return
+    elif t_type in ("FOUND YR", "GTFO"):
+        return parse_return_stmt(tokens, token_index)
+
+    # Assignment or Typecast
+    elif t_type == "IDENTIFIER":
+        if token_index + 1 < len(tokens):
+            next_type = tokens[token_index + 1]["type"]
+
+            # if it is an assignment
+            if next_type == "R":
+                return parse_assignment_stmt(tokens, token_index)
+
+            # if it is a typecast
+            elif next_type == "IS NOW A":
+                return parse_typecast_stmt(tokens, token_index)
+        
+        return parse_expression(tokens, token_index)
+
+    # Catch-all for expressions, function calls, or if-then statements
+    else:
+        # If it's an expression that precedes O RLY?
+        expr_index = parse_expression(tokens, token_index)
+        if expr_index is None:
+            return None
+        
+        # Check if an O RLY? block follows this expression
+        if expr_index < len(tokens) and tokens[expr_index]["type"] == "O RLY?":
+            return parse_if_then_stmt(tokens, expr_index)
+            
+        return expr_index
+
+
 
 # <smoosh_list> ::= <expression> AN <smoosh_list> | <expression> AN <expression>
 
@@ -372,11 +483,10 @@ def parse_if_then_stmt(tokens, token_index):
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
         token_index += 1
 
-    # YA RLY until we found no wai/oic
-    while token_index < len(tokens) and tokens[token_index]["type"] not in ("NO WAI", "OIC"):
-       
-        token_index += 1 
-
+    token_index = parse_statement_list(tokens, token_index, stop_tokens={"NO WAI", "OIC"})
+    if token_index is None:
+        return None
+    
     # else clause
     if token_index < len(tokens) and tokens[token_index]["type"] == "NO WAI":
         token_index += 1
@@ -385,8 +495,9 @@ def parse_if_then_stmt(tokens, token_index):
         while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
             token_index += 1
         
-        while token_index < len(tokens) and tokens[token_index]["type"] != "OIC":
-            token_index += 1 
+        token_index = parse_statement_list(tokens, token_index, stop_tokens={"OIC"})
+        if token_index is None:
+            return None
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "OIC":
         return None
@@ -429,8 +540,9 @@ def parse_switch_case_stmt(tokens, token_index):
             token_index += 1
 
         # Parse case body until next OMG, OMGWTF, or OIC
-        while token_index < len(tokens) and tokens[token_index]["type"] not in ("OMG", "OMGWTF", "OIC"):
-            token_index += 1 # Placeholder for statement parsing
+        token_index = parse_statement_list(tokens, token_index, stop_tokens={"OMG", "OMGWTF", "OIC"})
+        if token_index is None:
+            return None
 
     if not has_case:
         return None
@@ -443,8 +555,9 @@ def parse_switch_case_stmt(tokens, token_index):
         while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
             token_index += 1
         
-        while token_index < len(tokens) and tokens[token_index]["type"] != "OIC":
-            token_index += 1 # Placeholder for default body statement parsing
+        token_index = parse_statement_list(tokens, token_index, stop_tokens={"OIC"})
+        if token_index is None:
+            return None
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "OIC":
         return None
@@ -497,8 +610,9 @@ def parse_loop_stmt(tokens, token_index):
         token_index += 1
 
     #<statement_list>
-    while token_index < len(tokens) and tokens[token_index]["type"] != "IM OUTTA YR":
-        token_index += 1
+    token_index = parse_statement_list(tokens, token_index, stop_tokens={"IM OUTTA YR"})
+    if token_index is None:
+        return None
 
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "IM OUTTA YR":
@@ -521,7 +635,63 @@ def parse_loop_stmt(tokens, token_index):
 # function def
 #<function_def> ::= HOW IZ I <function_name> <parameter_list> <linebreak> <statement_list> IF U SAY SO
 
+def parse_function_def(tokens, token_index):
+    # <function_def> 
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "HOW IZ I":
+        return None
+    token_index += 1
+
+    # <function_name>
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
+        return None
+    token_index += 1
+
+    # <parameter_list>
+    token_index = parse_parameter_list(tokens, token_index)
+    if token_index is None:
+        return None
+
+    # <linebreak>
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
+        return None
+    while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
+        token_index += 1
+
+    # Parse function body until "IF U SAY SO"
+    token_index = parse_statement_list(tokens, token_index, stop_tokens={"IF U SAY SO"})
+    if token_index is None:
+        return None
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "IF U SAY SO":
+        return None
+
+    return token_index + 1
+
+
+
+
 # func call
+# <function_call> ::= I IZ <function_name> <argument_list> MKAY
+
+def parse_function_call(tokens, token_index):
+    # <function_call> 
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "I IZ":
+        return None
+    token_index += 1
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
+        return None
+    token_index += 1
+
+    token_index = parse_argument_list(tokens, token_index)
+    if token_index is None:
+        return None
+
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "MKAY":
+        return None
+
+    return token_index + 1
+
 
 # return
 #<return_stmt> ::= FOUND YR <expression> | GTFO
