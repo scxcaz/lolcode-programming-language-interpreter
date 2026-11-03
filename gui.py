@@ -2,6 +2,8 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import os
 
+from lexer import LexError, tokenize
+
 
 class LOLCodeIDE:
     def __init__(self, root):
@@ -87,14 +89,16 @@ class LOLCodeIDE:
         table_scroll = ttk.Scrollbar(lexer_frame, orient=tk.VERTICAL)
         self.token_table = ttk.Treeview(
             lexer_frame,
-            columns=("lexeme", "type"),
+            columns=("lexeme", "type", "line"),
             show="headings",
             yscrollcommand=table_scroll.set,
         )
         self.token_table.heading("lexeme", text="Lexeme")
         self.token_table.heading("type", text="Classification")
-        self.token_table.column("lexeme", width=140, anchor=tk.W)
-        self.token_table.column("type", width=180, anchor=tk.W)
+        self.token_table.heading("line", text="Line")
+        self.token_table.column("lexeme", width=150, anchor=tk.W)
+        self.token_table.column("type", width=190, anchor=tk.W)
+        self.token_table.column("line", width=55, anchor=tk.CENTER, stretch=False)
 
         table_scroll.config(command=self.token_table.yview)
         table_scroll.pack(side=tk.RIGHT, fill=tk.Y)
@@ -132,38 +136,26 @@ class LOLCodeIDE:
             messagebox.showerror("Error Loading File", f"Could not read file:\n{e}")
 
     def run_lexer(self):
-        # Fetches code from the editor, runs the lexer stub, and updates the table.
-        # Get all text from the editor (excluding newline)
+        # Tokenize current editor contents and display live lexer output.
         source_code = self.editor.get("1.0", "end-1c")
 
         # Clear existing rows in the token table
         for item in self.token_table.get_children():
             self.token_table.delete(item)
 
-        # TODO: Replace this with the actual lexer function
-        tokens = self.dummy_lexer_stub(source_code)
+        try:
+            tokens = tokenize(source_code)
+        except LexError as error:
+            messagebox.showerror("Lexical Error", str(error))
+            return
 
-        # Populate the table with returned (lexeme, classification) pairs
-        for lexeme, token_type in tokens:
-            self.token_table.insert("", tk.END, values=(lexeme, token_type))
-
-    def dummy_lexer_stub(self, code):
-        # Placeholder for your actual lexical analyzer.
-        # Should return a list of tuples: [(lexeme, classification), ...]
-
-        # Dummy return just to verify the Run button and UI table work
-        return [
-            ("HAI", "Code Delimiter"),
-            ("WAZZUP", "Variable Declaration Delimiter"),
-            ("I HAS A", "Variable Declaration"),
-            ("var", "Variable Identifier"),
-            ("ITZ", "Variable Initialization"),
-            ('"Hello LOLCode"', "YARN Literal"),
-            ("BUHBYE", "Variable Declaration Delimiter"),
-            ("VISIBLE", "Output Keyword"),
-            ("var", "Variable Identifier"),
-            ("KTHXBYE", "Code Delimiter"),
-        ]
+        for token in tokens:
+            lexeme = r"\n" if token["type"] == "NEWLINE" else token["value"]
+            self.token_table.insert(
+                "",
+                tk.END,
+                values=(lexeme, token["type"], token["line"]),
+            )
 
 if __name__ == "__main__":
     # Linux/Ubuntu users: if tkinter is missing, run `sudo apt-get install python3-tk`
