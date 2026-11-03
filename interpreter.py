@@ -95,6 +95,13 @@ def tokenize(source_code):
     for raw_line in lines:
         line = raw_line.strip()         # cleans by removing trailing and continuing lines
         if not line:                    # empty line
+            # for newline
+            tokens.append({
+                "type": "NEWLINE",
+                "value": "\n",
+                "line": line_num
+            })
+            
             line_num += 1
             continue
 
@@ -144,7 +151,7 @@ def tokenize(source_code):
                     lexeme = identifier_match.group(0)
                     
                     tokens.append({
-                        "type": "Identifier",
+                        "type": "IDENTIFIER",
                         "value": lexeme,
                         "line": line_num
                     })
@@ -154,7 +161,14 @@ def tokenize(source_code):
                 else:
                     print("Lexeme not recognized at line", line_num)
                     break
-                
+        
+        # for newline
+        tokens.append({
+            "type": "NEWLINE",
+            "value": "\n",
+            "line": line_num
+        })
+        
         line_num += 1
     
     
