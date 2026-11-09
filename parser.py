@@ -65,7 +65,31 @@ def parse_expression(tokens, token_index):
             return None
 
         return token_index
+    # in <op_expr> , it can also be a concat, boolean, comparison, or typcast
 
+    t_type = tokens[token_index]["type"]
+
+    # for concat
+    if t_type == "SMOOSH":
+        return parse_smoosh_list(tokens, token_index + 1)
+
+    # for boolean
+    if t_type in ("BOTH OF", "EITHER OF", "WON OF", "NOT", "ALL OF", "ANY OF"):
+            return parse_boolean_expr(tokens, token_index)
+
+    # for comparison
+    if t_type in ("BOTH SAEM", "DIFFRINT"):
+            return parse_comparison_expr(tokens, token_index)
+
+    # for typecast
+    if t_type == "MAEK":
+            return parse_typecast_expr(tokens, token_index)
+
+    # function calls
+    if t_type == "I IZ":
+            return parse_function_call(tokens, token_index)
+
+    
     return None
 
 
@@ -151,26 +175,26 @@ def parse(tokens):
     token_index = 0
     
     if len(tokens) == 0:
-        return token_index
+        return False
 
     # Skip any leading newlines before HAI 
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
         token_index += 1
 
     if token_index >= len(tokens):
-        return token_index
+        return False
     
     # main program must start with HAI
     if tokens[token_index]["type"] != "HAI":
-        return token_index
+        return False
 
     token_index += 1
     
     if token_index >= len(tokens):
-        return token_index
+        return False
 
     if tokens[token_index]["type"] != "NEWLINE":
-        return token_index
+        return False
     
     # skips additional newlines after HAI
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
@@ -180,15 +204,15 @@ def parse(tokens):
     token_index = parse_wazzup(tokens, token_index)
 
     if token_index is None:
-        return token_index
+        return False
 
     token_index = parse_statement_list(tokens, token_index, stop_tokens={"KTHXBYE"})
     if token_index is None:
-        return token_index
+        return False
     
     # reached the end without finding KTHXBYE
     if token_index >= len(tokens):
-        return token_index
+        return False
 
     if tokens[token_index]["type"] != "KTHXBYE":
         return token_index
@@ -199,6 +223,7 @@ def parse(tokens):
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
         token_index += 1
 
+    
     # valid only if there are no other tokens after KTHXBYE
     if token_index == len(tokens):
         return True
@@ -219,7 +244,7 @@ def parse_print(tokens, token_index):
     if token_index is None:
         return None
 
-    while token_index < len(tokens) and tokens[token_index]["type"] == "+":
+    while token_index < len(tokens) and tokens[token_index]["type"] == "PLUS":
         token_index += 1  
 
         token_index = parse_expression(tokens, token_index)
@@ -291,19 +316,14 @@ def parse_statement(tokens, token_index):
         return parse_return_stmt(tokens, token_index)
 
     # Assignment or Typecast
-    elif t_type == "IDENTIFIER":
-        if token_index + 1 < len(tokens):
-            next_type = tokens[token_index + 1]["type"]
+    elif t_type == "IDENTIFIER" and token_index + 1 < len(tokens) and tokens[token_index + 1]["type"] in ("R", "IS NOW A"):
+        if tokens[token_index + 1]["type"] == "R":
+            return parse_assignment_stmt(tokens, token_index)
+        else:
+            return parse_typecast_stmt(tokens, token_index)
 
-            # if it is an assignment
-            if next_type == "R":
-                return parse_assignment_stmt(tokens, token_index)
-
-            # if it is a typecast
-            elif next_type == "IS NOW A":
-                return parse_typecast_stmt(tokens, token_index)
-        
-        return parse_expression(tokens, token_index)
+    elif t_type == "HOW IZ I":
+        return parse_function_def(tokens, token_index)
 
     # Catch-all for expressions, function calls, or if-then statements
     else:
@@ -312,8 +332,11 @@ def parse_statement(tokens, token_index):
         if expr_index is None:
             return None
         
-        # Check if an O RLY? block follows this expression
-        if expr_index < len(tokens) and tokens[expr_index]["type"] == "O RLY?":
+        lookahead = expr_index
+        while lookahead < len(tokens) and tokens[lookahead]["type"] == "NEWLINE":
+            lookahead += 1
+
+        if lookahead < len(tokens) and tokens[expr_index]["type"] == "O RLY?":
             return parse_if_then_stmt(tokens, expr_index)
             
         return expr_index
