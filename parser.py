@@ -208,7 +208,23 @@ def parse_function_list(tokens, token_index):
 
     return functions, token_index
 
+# comments
+# BTW, OBTW, and TLDR are not statements, so they are removed before parsing
+def remove_comments(tokens):
+    filtered_tokens = []
+
+    for tok in tokens:
+        # skips the comment keyword, the NEWLINE after it is kept
+        if tok["type"] in ("BTW", "OBTW", "TLDR"):
+            continue
+
+        filtered_tokens.append(tok)
+
+    return filtered_tokens
+
 def parse(tokens):
+    # comments are ignored by the parser
+    tokens = remove_comments(tokens)
     token_index = 0
     
     if len(tokens) == 0:
