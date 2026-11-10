@@ -119,9 +119,14 @@ def tokenize(source_code: str) -> list[dict[str, object]]:
 
         opening = re.match(r"^OBTW\b", line)
         if opening:
-            tail = line[opening.end():]
-            if not _comment_tail_is_valid(tail):
-                raise LexError("OBTW must be on its own line", line_number, column + opening.end(), tail.strip())
+            same_line_close = re.search(r"\bTLDR\b", line[opening.end():])
+            if same_line_close:
+                raise LexError(
+                    "TLDR must be on its own line",
+                    line_number,
+                    column + opening.end() + same_line_close.start(),
+                    "TLDR",
+                )
             in_multiline_comment = True
             comment_start_line = line_number
             tokens.append(_token("NEWLINE", "\n", line_number))
