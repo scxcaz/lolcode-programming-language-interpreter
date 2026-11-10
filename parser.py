@@ -789,7 +789,7 @@ def parse_loop_stmt(tokens, token_index):
 
     # <loop_cond>
     cond_type = None
-    cond_type = None
+    cond_expr = None
     if token_index < len(tokens) and tokens[token_index]["type"] in ("TIL", "WILE"):
         cond_type = tokens[token_index]["type"]
         token_index += 1
@@ -926,7 +926,7 @@ def parse_return_stmt(tokens, token_index):
         return {
             "node_type":"ReturnStmt",
             "op": "FOUND YR",
-            "epxr": expr_node,
+            "expr": expr_node,
             "line": line
         }, token_index
 
