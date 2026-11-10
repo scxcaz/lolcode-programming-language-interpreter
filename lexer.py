@@ -86,6 +86,9 @@ TOKEN_SPECS = [
 
 IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]*")
 
+# Comment keywords are emitted as tokens so they show up in the lexeme table. The comment text itself is not tokenized. The parser drops these tokens.
+COMMENT_TOKEN_TYPES = frozenset({"BTW", "OBTW", "TLDR"})
+
 
 def _token(token_type: str, value: str, line: int) -> dict[str, object]:
     return {"type": token_type, "value": value, "line": line}
@@ -113,6 +116,9 @@ def tokenize(source_code: str) -> list[dict[str, object]]:
                 tail = line[close.end():]
                 if not _comment_tail_is_valid(tail):
                     raise LexError("TLDR must be on its own line", line_number, column + close.end(), tail.strip())
+                tokens.append(_token("TLDR", close.group(0), line_number))
+                if tail.strip():
+                    tokens.append(_token("BTW", "BTW", line_number))
                 in_multiline_comment = False
             tokens.append(_token("NEWLINE", "\n", line_number))
             continue
@@ -127,6 +133,7 @@ def tokenize(source_code: str) -> list[dict[str, object]]:
                     column + opening.end() + same_line_close.start(),
                     "TLDR",
                 )
+            tokens.append(_token("OBTW", opening.group(0), line_number))
             in_multiline_comment = True
             comment_start_line = line_number
             tokens.append(_token("NEWLINE", "\n", line_number))
@@ -139,7 +146,9 @@ def tokenize(source_code: str) -> list[dict[str, object]]:
             if not line:
                 break
 
-            if re.match(r"^BTW\b", line):
+            btw = re.match(r"^BTW\b", line)
+            if btw:
+                tokens.append(_token("BTW", btw.group(0), line_number))
                 break
             if re.match(r"^(?:OBTW|TLDR)\b", line):
                 marker = line.split()[0]
