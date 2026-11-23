@@ -1,27 +1,21 @@
-"""Lexer for the LOLCODE subset described in the project specification."""
-
-from __future__ import annotations
-
 import re
-from dataclasses import dataclass
 
-
-@dataclass
 class LexError(ValueError):
-    message: str
-    line: int
-    column: int
-    lexeme: str = ""
+    def __init__(self, message: str, line: int, column: int, lexeme: str = "") -> None:
+        super().__init__(message)
+        self.message = message
+        self.line = line
+        self.column = column
+        self.lexeme = lexeme
 
     def __str__(self) -> str:
         suffix = f" near {self.lexeme!r}" if self.lexeme else ""
         return f"Lexical error at line {self.line}, column {self.column}: {self.message}{suffix}"
 
 
-# Longest and more specific forms come first. Word boundaries prevent a
-# keyword from consuming the prefix of a longer identifier.
+# Longest and more specific forms come first. Word boundaries prevent a keyword from consuming the prefix of a longer identifier
 TOKEN_SPECS = [
-    ("YARN Literal", r'^"[^"\r\n]*"'),
+    ("YARN Literal", r'^(?:"[^"“”\r\n]*"|“[^"“”\r\n]*”)'),
     ("NUMBAR Literal", r"^-?[0-9]+\.[0-9]+\b"),
     ("NUMBR Literal", r"^-?[0-9]+\b"),
     ("TROOF Literal", r"^(?:WIN|FAIL)\b"),
@@ -76,7 +70,6 @@ TOKEN_SPECS = [
     ("MKAY", r"^MKAY\b"),
     ("AN YR", r"^AN YR\b"),
     ("AN", r"^AN(?!\s+YR\b)\b"),
-    ("ITZ", r"^ITZ\b"),
     ("R", r"^R\b"),
     ("NOT", r"^NOT\b"),
     ("A", r"^A\b"),
@@ -85,9 +78,6 @@ TOKEN_SPECS = [
 ]
 
 IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]*")
-
-# Comment keywords are emitted as tokens so they show up in the lexeme table. The comment text itself is not tokenized. The parser drops these tokens.
-COMMENT_TOKEN_TYPES = frozenset({"BTW", "OBTW", "TLDR"})
 
 
 def _token(token_type: str, value: str, line: int) -> dict[str, object]:
@@ -100,7 +90,7 @@ def _comment_tail_is_valid(tail: str) -> bool:
 
 
 def tokenize(source_code: str) -> list[dict[str, object]]:
-    """Return token dictionaries; malformed source raises :class:`LexError`."""
+    # Return token dictionaries; malformed source raises :class:`LexError`
     tokens: list[dict[str, object]] = []
     in_multiline_comment = False
     comment_start_line = 0
@@ -150,9 +140,10 @@ def tokenize(source_code: str) -> list[dict[str, object]]:
             if btw:
                 tokens.append(_token("BTW", btw.group(0), line_number))
                 break
-            if re.match(r"^(?:OBTW|TLDR)\b", line):
-                marker = line.split()[0]
-                raise LexError(f"{marker} must be on its own line", line_number, column, marker)
+            if re.match(r"^OBTW\b", line):
+                raise LexError("OBTW must be on its own line", line_number, column, "OBTW")
+            if re.match(r"^TLDR\b", line):
+                raise LexError("TLDR without a matching OBTW", line_number, column, "TLDR")
 
             matched = False
             for token_type, pattern in TOKEN_SPECS:
@@ -170,12 +161,22 @@ def tokenize(source_code: str) -> list[dict[str, object]]:
             identifier = IDENTIFIER_PATTERN.match(line)
             if identifier:
                 lexeme = identifier.group(0)
+                after_name = line[len(lexeme):]
+                if after_name and not (after_name[0].isspace() or after_name[0] == "+"):
+                    raise LexError(
+                        f"invalid character {after_name[0]!r} in identifier",
+                        line_number,
+                        column + len(lexeme),
+                        line.split()[0],
+                    )
                 tokens.append(_token("IDENTIFIER", lexeme, line_number))
-                line = line[len(lexeme):]
+                line = after_name
                 column += len(lexeme)
                 continue
 
             snippet = line[:24]
+            if line[0] in '"“”':
+                raise LexError("unclosed or mismatched quotes in YARN literal", line_number, column, snippet)
             raise LexError("unrecognized lexeme", line_number, column, snippet)
 
         tokens.append(_token("NEWLINE", "\n", line_number))
