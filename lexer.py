@@ -156,7 +156,7 @@ def tokenize(source_code: str) -> list[dict[str, object]]:
                     lexeme = match.group(0)
                     if token_type == "HAI":
                         inside_program = True
-                    elif token_type == "KTHNXBYE":
+                    elif token_type == "KTHXBYE":
                         inside_program = False
                     tokens.append(_token(token_type, lexeme, line_number))
                     line = line[len(lexeme):]
