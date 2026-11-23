@@ -430,6 +430,10 @@ def parse_statement(tokens, token_index):
 # <smoosh_list> ::= <expression> AN <smoosh_list> | <expression> AN <expression>
 
 def parse_smoosh_list(tokens, token_index):
+    # if there is nesting / smoosh again for the token index (SMOOSH should not be nestable)
+    if token_index >= len(tokens) or tokens[token_index]["type"] == "SMOOSH":
+        return None, None
+    
     first_expr, token_index = parse_expression(tokens, token_index)
     if first_expr is None:
         return None, None
@@ -438,6 +442,9 @@ def parse_smoosh_list(tokens, token_index):
         return None, None
     token_index += 1
 
+    # same check as earlier for the 2nd operand
+    if token_index >= len(tokens) or tokens[token_index]["type"] == "SMOOSH":
+        return None, None
     second_expr, token_index = parse_expression(tokens, token_index)
     if second_expr is None:
         return None, None
@@ -446,6 +453,8 @@ def parse_smoosh_list(tokens, token_index):
 
     while token_index < len(tokens) and tokens[token_index]["type"] == "AN":
         token_index += 1
+        if token_index >= len(tokens) or tokens[token_index]["type"] == "SMOOSH":
+            return None, None
         next_expr, token_index = parse_expression(tokens, token_index)
         if next_expr is None:
             return None, None
@@ -461,6 +470,10 @@ def parse_smoosh_list(tokens, token_index):
 # boolean expression and bool list (for ALL OF & ANY OF)
 
 def parse_bool_list(tokens, token_index):
+    # check if there is a bool expression in a bool expression
+    # "ALL OF and ANY OF should not be nestable"
+    if token_index >= len(tokens) or tokens[token_index]["type"] in ("ALL OF","ANY OF"):
+        return None, None
     first_expr, token_index = parse_expression(tokens, token_index)
     if first_expr is None:
         return None, None
@@ -469,6 +482,9 @@ def parse_bool_list(tokens, token_index):
         return None, None
     token_index += 1
 
+    # same check as earlier
+    if token_index >= len(tokens) or tokens[token_index]["type"] in ("ALL OF","ANY OF"):
+        return None, None
     second_expr, token_index = parse_expression(tokens, token_index)
     if second_expr is None:
         return None, None
@@ -477,6 +493,8 @@ def parse_bool_list(tokens, token_index):
 
     while token_index < len(tokens) and tokens[token_index]["type"] == "AN":
         token_index += 1
+        if token_index >= len(tokens) or tokens[token_index]["type"] in ("ALL OF","ANY OF"):
+            return None, None
         next_expr, token_index = parse_expression(tokens, token_index)
         if next_expr is None:
             return None, None
@@ -974,8 +992,10 @@ def parse_parameter_list(tokens, token_index):
     token_index += 1
 
     # <additional_params> 
-    while token_index < len(tokens) and tokens[token_index]["type"] == "AN YR":
-        token_index += 1  # Consume "AN YR"
+    while (token_index + 1 < len(tokens)
+            and tokens[token_index]["type"] == "AN"
+            and tokens[token_index + 1]["type"] == "YR"):
+        token_index += 2  # Consume "AN" and "YR"
 
         if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
             return None, None
@@ -1002,8 +1022,10 @@ def parse_argument_list(tokens, token_index):
     args.append(first_arg)
 
     # <additional_args>
-    while token_index < len(tokens) and tokens[token_index]["type"] == "AN YR":
-        token_index += 1  # Consume "AN YR"
+    while (token_index + 1 < len(tokens) 
+           and tokens[token_index]["type"] == "AN"
+           and tokens[token_index + 1]["type"] == "YR"):
+        token_index += 2  # Consume "AN" and "YR"
 
         next_arg, token_index = parse_expression(tokens, token_index)
         if next_arg is None:

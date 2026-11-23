@@ -1,5 +1,5 @@
 import pprint
-from lexer import tokenize
+from lexer import tokenize, LexError
 from parser import parse  
 from semantics import build_symbol_table
 
@@ -159,7 +159,12 @@ IF U SAY SO
 
 def run_test():
     print("--- 1. TOKENIZING ---")
-    tokens = tokenize(sample_code)
+    try:
+        tokens = tokenize(sample_code)
+    except LexError as e:
+        print(e)
+        return
+    
     print(f"Total tokens generated: {len(tokens)}\n")
     
     print("Generated Tokens List:")
@@ -171,6 +176,7 @@ def run_test():
 
     if ast is None:
         print("Syntax Error: Parser returned None.")
+        return
     else:
         print("Parse Successful! Generated AST:\n")
         pprint.pprint(ast, sort_dicts=False, indent=2, width=100)
