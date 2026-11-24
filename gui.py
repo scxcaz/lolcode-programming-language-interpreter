@@ -18,6 +18,7 @@ class LOLCodeIDE:
         self._setup_styles()
         self._build_ui()
         self.root.protocol("WM_DELETE_WINDOW", self._close)
+        self.root.bind("<Control-s>", lambda event: self.save_file())
 
     def _setup_styles(self):
         style = ttk.Style()
@@ -42,6 +43,9 @@ class LOLCodeIDE:
         )
         self.load_btn.pack(side=tk.LEFT, padx=(0, 10))
 
+        self.save_btn = ttk.Button(toolbar, text="Save", command=self.save_file)
+        self.save_btn.pack(side=tk.LEFT, padx=(0, 10))
+
         self.file_label = ttk.Label(
             toolbar, text="No file loaded", foreground="gray"
         )
@@ -63,20 +67,40 @@ class LOLCodeIDE:
         editor_frame = ttk.LabelFrame(top_pane, text="LOLCode Editor", padding=5)
         top_pane.add(editor_frame, weight=3)
 
-        editor_scroll = ttk.Scrollbar(editor_frame, orient=tk.VERTICAL)
+        self.editor_scroll = ttk.Scrollbar(editor_frame, orient=tk.VERTICAL)
+
+        # line numbers use the same font and pady as the editor so the rows line up
+        self.line_numbers = tk.Text(
+            editor_frame,
+            width=4,
+            font=("Consolas", 11),
+            padx=4,
+            pady=8,
+            state=tk.DISABLED,
+            background="#f0f0f0",
+            foreground="#888888",
+            cursor="arrow",
+            takefocus=0,
+        )
+        self.line_numbers.tag_configure("right", justify=tk.RIGHT)
+        for sequence in ("<Button-1>", "<B1-Motion>", "<MouseWheel>"):
+            self.line_numbers.bind(sequence, lambda event: "break")
+
         self.editor = tk.Text(
             editor_frame,
-            width=50,
+            width=45,
             wrap=tk.NONE,
             font=("Consolas", 11),
             undo=True,
-            yscrollcommand=editor_scroll.set,
+            yscrollcommand=self._on_editor_scroll,
             padx=8,
             pady=8,
         )
-        editor_scroll.config(command=self.editor.yview)
+        self.editor_scroll.config(command=self.editor.yview)
+        self.editor.bind("<<Modified>>", self._on_editor_change)
 
-        editor_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self.editor_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self.line_numbers.pack(side=tk.LEFT, fill=tk.Y)
         self.editor.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
         # sample code for testing
@@ -89,6 +113,7 @@ class LOLCodeIDE:
             "KTHXBYE\n"
         )
         self.editor.insert("1.0", sample_code)
+        self._on_editor_change()
 
         # Middle Pane: Lexeme Output Table
         lexer_frame = ttk.LabelFrame(top_pane, text="Lexemes / Tokens", padding=5)
@@ -131,6 +156,27 @@ class LOLCodeIDE:
         self.closing = False
         self.input_done = tk.BooleanVar(value=False)
         self.console.bind("<Key>", self._console_key)
+
+    def _on_editor_scroll(self, first, last):
+        # moves the scrollbar and the line numbers whenever the editor scrolls
+        self.editor_scroll.set(first, last)
+        self.line_numbers.yview_moveto(first)
+
+    def _on_editor_change(self, event=None):
+        # <<Modified>> only fires again after the modified flag is reset
+        self.editor.edit_modified(False)
+
+        line_count = int(self.editor.index("end-1c").split(".")[0])
+        numbers = "\n".join(str(number) for number in range(1, line_count + 1))
+        self.line_numbers.config(state=tk.NORMAL)
+        self.line_numbers.delete("1.0", tk.END)
+        self.line_numbers.insert("1.0", numbers, "right")
+        self.line_numbers.config(state=tk.DISABLED)
+        self.line_numbers.yview_moveto(self.editor.yview()[0])
+
+        # an edit after saving removes the "(saved)" note
+        if self.current_file:
+            self.file_label.config(text=os.path.basename(self.current_file))
 
     def _make_table(self, parent, columns):
         # columns is a list of (column id, heading text, width)
@@ -180,6 +226,32 @@ class LOLCodeIDE:
             )
         except Exception as e:
             messagebox.showerror("Error Loading File", f"Could not read file:\n{e}")
+
+    def save_file(self):
+        # Saves to the opened file, or asks for a new .lol file name if none is open
+        filepath = self.current_file
+        if filepath is None:
+            filepath = filedialog.asksaveasfilename(
+                title="Save LOLCode File",
+                defaultextension=".lol",
+                filetypes=[("LOLCode Files", "*.lol")],
+            )
+            if not filepath:
+                return
+            if not filepath.lower().endswith(".lol"):
+                filepath += ".lol"
+
+        try:
+            with open(filepath, "w", encoding="utf-8") as file:
+                file.write(self.editor.get("1.0", "end-1c"))
+        except Exception as e:
+            messagebox.showerror("Error Saving File", f"Could not save file:\n{e}")
+            return
+
+        self.current_file = filepath
+        self.file_label.config(
+            text=f"{os.path.basename(filepath)} (saved)", foreground="black"
+        )
 
     def execute(self):
         # Runs the lexer, parser, and semantics on the editor contents, in that order.
