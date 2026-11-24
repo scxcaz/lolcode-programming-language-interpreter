@@ -283,8 +283,14 @@ class LOLCodeIDE:
                 values=(lexeme, token["type"], token["line"]),
             )
 
-        # 2. Parser: the program's tree as a dict, or None/False/a number when the syntax is wrong
-        ast = parse(tokens)
+        # 2. Parser: builds the AST and catches specific syntax errors
+        try:
+            ast = parse(tokens)
+        except SyntaxError as error:
+            self.console_print(str(error))
+            return
+
+        # fallback for parser errors that do not have a specific message yet
         if not isinstance(ast, dict):
             self.console_print("Syntax error: the program does not follow LOLCODE syntax")
             return

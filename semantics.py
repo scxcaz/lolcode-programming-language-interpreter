@@ -531,11 +531,35 @@ def execute_statement(stmt, symbol_table):
         # converts the condition to TROOF
         condition_bool = to_troof(condition)["value"] == "WIN"
 
-        # chooses which body to execute
+        # YA RLY executes if the main condition is true
         if condition_bool:
             body = stmt["then_body"]
+
         else:
-            body = stmt["else_body"]
+            body = None
+
+            # checks each MEBBE condition in order
+            for mebbe in stmt.get("mebbe_clauses", []):
+                mebbe_condition = evaluate_expr(
+                    mebbe["condition"],
+                    symbol_table
+                )
+
+                # stores the result of the MEBBE condition in IT
+                symbol_table["IT"] = mebbe_condition
+
+                mebbe_bool = (
+                    to_troof(mebbe_condition)["value"] == "WIN"
+                )
+
+                # executes the first MEBBE whose condition is true
+                if mebbe_bool:
+                    body = mebbe["body"]
+                    break
+
+            # if no MEBBE matched, use NO WAI
+            if body is None:
+                body = stmt["else_body"]
 
         # executes every statement inside the chosen body
         for body_stmt in body:
