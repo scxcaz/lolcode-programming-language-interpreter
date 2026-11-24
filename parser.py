@@ -1,5 +1,12 @@
 from lexer import tokenize
 
+# raises a syntax error with the line number if available
+def syntax_error(tokens, token_index, message):
+    if token_index < len(tokens):
+        line = tokens[token_index]["line"]
+        raise SyntaxError(f"Syntax error at line {line}: {message}")
+
+    raise SyntaxError(f"Syntax error: {message}")
 
 def parse_literal(tokens, token_index):
     if token_index >= len(tokens):
@@ -430,74 +437,133 @@ def parse_statement(tokens, token_index):
 # <smoosh_list> ::= <expression> AN <smoosh_list> | <expression> AN <expression>
 
 def parse_smoosh_list(tokens, token_index):
-    # if there is nesting / smoosh again for the token index (SMOOSH should not be nestable)
-    if token_index >= len(tokens) or tokens[token_index]["type"] == "SMOOSH":
+    # SMOOSH cannot be nested
+    if token_index < len(tokens) and tokens[token_index]["type"] == "SMOOSH":
+        syntax_error(
+            tokens,
+            token_index,
+            "SMOOSH cannot be nested"
+        )
+
+    if token_index >= len(tokens):
         return None, None
-    
+
+    # parse the first expression
     first_expr, token_index = parse_expression(tokens, token_index)
     if first_expr is None:
         return None, None
 
+    # operands should be separated by AN
     if token_index >= len(tokens) or tokens[token_index]["type"] != "AN":
         return None, None
     token_index += 1
 
-    # same check as earlier for the 2nd operand
-    if token_index >= len(tokens) or tokens[token_index]["type"] == "SMOOSH":
+    # SMOOSH cannot be nested as the second operand
+    if token_index < len(tokens) and tokens[token_index]["type"] == "SMOOSH":
+        syntax_error(
+            tokens,
+            token_index,
+            "SMOOSH cannot be nested"
+        )
+
+    if token_index >= len(tokens):
         return None, None
+
+    # parse the second expression
     second_expr, token_index = parse_expression(tokens, token_index)
     if second_expr is None:
         return None, None
 
     operands = [first_expr, second_expr]
 
+    # parse additional operands if there are more
     while token_index < len(tokens) and tokens[token_index]["type"] == "AN":
         token_index += 1
-        if token_index >= len(tokens) or tokens[token_index]["type"] == "SMOOSH":
+
+        # SMOOSH cannot be nested as another operand
+        if token_index < len(tokens) and tokens[token_index]["type"] == "SMOOSH":
+            syntax_error(
+                tokens,
+                token_index,
+                "SMOOSH cannot be nested"
+            )
+
+        if token_index >= len(tokens):
             return None, None
+
         next_expr, token_index = parse_expression(tokens, token_index)
         if next_expr is None:
             return None, None
+
         operands.append(next_expr)
 
     return {
-        "node_type":"SmooshOp",
-        "op":"SMOOSH",
-        "operands":operands
+        "node_type": "SmooshOp",
+        "op": "SMOOSH",
+        "operands": operands
     }, token_index
 
 
 # boolean expression and bool list (for ALL OF & ANY OF)
-
 def parse_bool_list(tokens, token_index):
-    # check if there is a bool expression in a bool expression
-    # "ALL OF and ANY OF should not be nestable"
-    if token_index >= len(tokens) or tokens[token_index]["type"] in ("ALL OF","ANY OF"):
+    # ALL OF and ANY OF cannot be nested
+    if token_index < len(tokens) and tokens[token_index]["type"] in ("ALL OF", "ANY OF"):
+        syntax_error(
+            tokens,
+            token_index,
+            "ALL OF and ANY OF cannot be nested"
+        )
+
+    if token_index >= len(tokens):
         return None, None
+
+    # parse the first boolean expression
     first_expr, token_index = parse_expression(tokens, token_index)
     if first_expr is None:
         return None, None
 
+    # operands should be separated by AN
     if token_index >= len(tokens) or tokens[token_index]["type"] != "AN":
         return None, None
     token_index += 1
 
-    # same check as earlier
-    if token_index >= len(tokens) or tokens[token_index]["type"] in ("ALL OF","ANY OF"):
+    # ALL OF and ANY OF cannot be nested as the second operand
+    if token_index < len(tokens) and tokens[token_index]["type"] in ("ALL OF", "ANY OF"):
+        syntax_error(
+            tokens,
+            token_index,
+            "ALL OF and ANY OF cannot be nested"
+        )
+
+    if token_index >= len(tokens):
         return None, None
+
+    # parse the second boolean expression
     second_expr, token_index = parse_expression(tokens, token_index)
     if second_expr is None:
         return None, None
 
     operands = [first_expr, second_expr]
 
+    # parse additional operands if there are more
     while token_index < len(tokens) and tokens[token_index]["type"] == "AN":
         token_index += 1
-        if token_index >= len(tokens) or tokens[token_index]["type"] in ("ALL OF","ANY OF"):
+
+        # ALL OF and ANY OF cannot be nested as another operand
+        if token_index < len(tokens) and tokens[token_index]["type"] in ("ALL OF", "ANY OF"):
+            syntax_error(
+                tokens,
+                token_index,
+                "ALL OF and ANY OF cannot be nested"
+            )
+
+        if token_index >= len(tokens):
             return None, None
+
         next_expr, token_index = parse_expression(tokens, token_index)
         if next_expr is None:
             return None, None
+
         operands.append(next_expr)
 
     return operands, token_index
@@ -671,7 +737,7 @@ def parse_assignment_stmt(tokens, token_index):
 def parse_if_then_stmt(tokens, token_index, condition_expr=None):
     if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
         return None, None
-    
+
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
         token_index += 1
 
@@ -681,35 +747,81 @@ def parse_if_then_stmt(tokens, token_index, condition_expr=None):
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
         return None, None
-    
+
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
         token_index += 1
 
-    # <if_clause> ::= YA RLY <linebreak> <statement_list>
+    # YA RLY should come first
     if token_index >= len(tokens) or tokens[token_index]["type"] != "YA RLY":
         return None, None
     token_index += 1
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
         return None, None
-    
+
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
         token_index += 1
 
-    then_body, token_index = parse_statement_list(tokens, token_index, stop_tokens={"NO WAI", "OIC"})
-    if token_index is None:
+    # parse YA RLY body until MEBBE, NO WAI, or OIC
+    then_body, token_index = parse_statement_list(
+        tokens,
+        token_index,
+        stop_tokens={"MEBBE", "NO WAI", "OIC"}
+    )
+
+    if then_body is None:
         return None, None
-    
-    # else clause
-    else_body = []
-    if token_index < len(tokens) and tokens[token_index]["type"] == "NO WAI":
+
+    # stores all MEBBE conditions and their bodies
+    mebbe_clauses = []
+
+    while token_index < len(tokens) and tokens[token_index]["type"] == "MEBBE":
         token_index += 1
+
+        # MEBBE should be followed by an expression
+        mebbe_condition, token_index = parse_expression(tokens, token_index)
+        if mebbe_condition is None:
+            return None, None
+
         if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
             return None, None
+
         while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
             token_index += 1
-        
-        else_body, token_index = parse_statement_list(tokens, token_index, stop_tokens={"OIC"})
+
+        # parse this MEBBE body until the next clause or OIC
+        mebbe_body, token_index = parse_statement_list(
+            tokens,
+            token_index,
+            stop_tokens={"MEBBE", "NO WAI", "OIC"}
+        )
+
+        if mebbe_body is None:
+            return None, None
+
+        mebbe_clauses.append({
+            "condition": mebbe_condition,
+            "body": mebbe_body
+        })
+
+    # NO WAI is optional
+    else_body = []
+
+    if token_index < len(tokens) and tokens[token_index]["type"] == "NO WAI":
+        token_index += 1
+
+        if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
+            return None, None
+
+        while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
+            token_index += 1
+
+        else_body, token_index = parse_statement_list(
+            tokens,
+            token_index,
+            stop_tokens={"OIC"}
+        )
+
         if else_body is None:
             return None, None
 
@@ -717,11 +829,12 @@ def parse_if_then_stmt(tokens, token_index, condition_expr=None):
         return None, None
 
     return {
-            "node_type" : "IfStmt",
-            "condition" : condition_expr,
-            "then_body" : then_body,
-            "else_body" : else_body
-        }, token_index + 1
+        "node_type": "IfStmt",
+        "condition": condition_expr,
+        "then_body": then_body,
+        "mebbe_clauses": mebbe_clauses,
+        "else_body": else_body
+    }, token_index + 1
 
 
 
