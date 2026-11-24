@@ -631,21 +631,20 @@ def execute_statement(stmt, symbol_table):
                             return result
 
         # executes the default case if no OMG case matched
-        if not matched:
-            for default_stmt in stmt["default_body"]:
-                result = execute_statement(
-                    default_stmt,
-                    symbol_table
-                )
+        for default_stmt in stmt["default_body"]:
+            result = execute_statement(
+                default_stmt,
+                symbol_table
+            )
 
-                if result is not None:
-                    # GTFO only exits the switch
-                    if result.get("control") == "GTFO":
-                        return
+            if result is not None:
+                # GTFO only exits the switch
+                if result.get("control") == "GTFO":
+                    return
 
-                    # FOUND YR must continue outward to the function
-                    if result.get("control") == "FOUND YR":
-                        return result
+                # FOUND YR must continue outward to the function
+                if result.get("control") == "FOUND YR":
+                    return result
 
         return
 
@@ -720,6 +719,11 @@ def execute_statement(stmt, symbol_table):
             }
 
         return
+
+    # handling function
+    if node_type == "FunctionDef":
+        symbol_table["functions"][stmt["name"]] = stmt
+        return
     
     semantic_error(f"Unsupported statement node '{node_type}'", line)
     
@@ -734,6 +738,11 @@ def build_symbol_table(ast):
 
     for func in ast["functions"]:
         symbol_table["functions"][func["name"]] = func
+
+    # check if a statement (inside hai and kthxbye) is declared as a function, if so, add it to functions in symbol table
+    for stmt in ast["statements"]:
+        if stmt["node_type"] == "FunctionDef":
+            symbol_table["functions"][stmt["name"]] = stmt
 
     # check each declarations
     for decl in ast["declarations"]:
