@@ -2,8 +2,8 @@ from lexer import tokenize
 
 # raises a syntax error with the line number if available
 def syntax_error(tokens, token_index, message):
-    if token_index < len(tokens):
-        line = tokens[token_index]["line"]
+    if tokens:
+        line = tokens[min(token_index, len(tokens) - 1)]["line"]
         raise SyntaxError(f"Syntax error at line {line}: {message}")
 
     raise SyntaxError(f"Syntax error: {message}")
@@ -65,21 +65,20 @@ def parse_expression(tokens, token_index):
         token_index += 1
 
         # first operand / left node
-        left_node, token_index = parse_expression(tokens, token_index)
-        if left_node is None:
-            return None, None
+        left_node, token_index = parse_required_expression(
+            tokens, token_index, f"expected first operand after {op}"
+        )
 
         # operands must be separated by AN
         if token_index >= len(tokens) or tokens[token_index]["type"] != "AN":
-            return None, None
+            syntax_error(tokens, token_index, "expected AN between operands")
 
         token_index += 1
 
         # second operand
-        right_node, token_index = parse_expression(tokens, token_index)
-
-        if right_node is None:
-            return None, None
+        right_node, token_index = parse_required_expression(
+            tokens, token_index, f"expected second operand after AN in {op}"
+        )
 
         # return a node of the expression having ( left, op, right )
         node = {
@@ -119,6 +118,13 @@ def parse_expression(tokens, token_index):
     return None, None
 
 
+def parse_required_expression(tokens, token_index, message):
+    node, new_index = parse_expression(tokens, token_index)
+    if node is None:
+        syntax_error(tokens, token_index, message)
+    return node, new_index
+
+
 def parse_declaration(tokens, token_index):
     # declaration must start with I HAS A
     if token_index >= len(tokens) or tokens[token_index]["type"] != "I HAS A":
@@ -128,7 +134,7 @@ def parse_declaration(tokens, token_index):
 
     # I HAS A must be followed by an identifier
     if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
-        return None, None
+        syntax_error(tokens, token_index, "expected identifier after I HAS A")
     var_name = tokens[token_index]["value"]
     token_index += 1
 
@@ -139,28 +145,24 @@ def parse_declaration(tokens, token_index):
     # declaration with ITZ must be followed by a value
     token_index += 1
 
-    expr_node, new_index = parse_expression(tokens, token_index)
-
-    if expr_node is None:
-        return None, None
+    expr_node, new_index = parse_required_expression(
+        tokens, token_index, "expected expression after ITZ"
+    )
 
     return {"node_type":"VarDecl", "name": var_name, "value":expr_node, "line":line}, new_index
 
 
 def parse_wazzup(tokens, token_index):
-    if token_index >= len(tokens):
-        return None, None
-
     declarations = []
 
     # WAZZUP block is optional
-    if tokens[token_index]["type"] != "WAZZUP":
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "WAZZUP":
         return declarations, token_index
 
     token_index += 1
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-        return None, None
+        syntax_error(tokens, token_index, "expected a line break after WAZZUP")
 
     # skips newlines inside the declaration section
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
@@ -171,14 +173,16 @@ def parse_wazzup(tokens, token_index):
         decl_node, new_index = parse_declaration(tokens, token_index)
 
         if decl_node is None:
-            return None, None
+            if tokens[token_index]["type"] == "KTHXBYE":
+                syntax_error(tokens, token_index, "expected BUHBYE to close WAZZUP")
+            syntax_error(tokens, token_index, "expected I HAS A or BUHBYE in WAZZUP")
 
         declarations.append(decl_node)
         token_index = new_index
 
         # each declaration must end with a newline
         if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-            return None, None
+            syntax_error(tokens, token_index, "expected a line break after variable declaration")
 
         # skips possible additional newlines between declarations
         while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
@@ -186,12 +190,12 @@ def parse_wazzup(tokens, token_index):
 
     # WAZZUP block must end with BUHBYE
     if token_index >= len(tokens) or tokens[token_index]["type"] != "BUHBYE":
-        return None, None
+        syntax_error(tokens, token_index, "expected BUHBYE to close WAZZUP")
 
     token_index += 1
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-        return None, None
+        syntax_error(tokens, token_index, "expected a line break after BUHBYE")
 
     # skips possible additional newlines after BUHBYE
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
@@ -209,7 +213,7 @@ def parse_function_list(tokens, token_index):
         functions.append(func_node)
 
         if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-            return None, None
+            syntax_error(tokens, token_index, "expected a line break after IF U SAY SO")
         while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
             token_index += 1
 
@@ -234,9 +238,6 @@ def parse(tokens):
     tokens = remove_comments(tokens)
     token_index = 0
     
-    if len(tokens) == 0:
-        return None
-
     # Skip any leading newlines before HAI 
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
         token_index += 1
@@ -246,17 +247,14 @@ def parse(tokens):
     if functions_before is None:
         return None
 
-    if token_index >= len(tokens):
-        return None
-    
     # main program must start with HAI
-    if tokens[token_index]["type"] != "HAI":
-        return None
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "HAI":
+        syntax_error(tokens, token_index, "expected HAI to start the program")
 
     token_index += 1
     
     if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-        return False
+        syntax_error(tokens, token_index, "expected a line break after HAI")
     
     # skips additional newlines after HAI
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
@@ -265,19 +263,13 @@ def parse(tokens):
     # variable declarations    
     declarations_list, token_index = parse_wazzup(tokens, token_index)
 
-    if declarations_list is None:
-        return None
-
     statements_list, token_index = parse_statement_list(tokens, token_index, stop_tokens={"KTHXBYE"})
     if statements_list is None:
         return None
     
     # reached the end without finding KTHXBYE
-    if token_index >= len(tokens):
-        return None
-
-    if tokens[token_index]["type"] != "KTHXBYE":
-        return token_index
+    if token_index >= len(tokens) or tokens[token_index]["type"] != "KTHXBYE":
+        syntax_error(tokens, token_index, "expected KTHXBYE to end the program")
 
     token_index += 1
 
@@ -300,7 +292,7 @@ def parse(tokens):
             "functions": functions_before + functions_after
         }
     
-    return token_index
+    syntax_error(tokens, token_index, "expected a function definition or end of file after KTHXBYE")
 
 
 
@@ -313,18 +305,18 @@ def parse_print(tokens, token_index):
     line = tokens[token_index]["line"]
     token_index += 1
 
-    first_expr, token_index = parse_expression(tokens, token_index)
-    if first_expr is None:
-        return None, None
+    first_expr, token_index = parse_required_expression(
+        tokens, token_index, "expected expression after VISIBLE"
+    )
 
     expressions = [first_expr]
 
     while token_index < len(tokens) and tokens[token_index]["type"] == "PLUS":
         token_index += 1  
 
-        next_expr, token_index = parse_expression(tokens, token_index)
-        if next_expr is None:
-            return None, None
+        next_expr, token_index = parse_required_expression(
+            tokens, token_index, "expected expression after + in VISIBLE"
+        )
         expressions.append(next_expr)
 
     return {
@@ -343,7 +335,7 @@ def parse_input_stmt(tokens, token_index):
     token_index += 1
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
-        return None, None
+        syntax_error(tokens, token_index, "expected identifier after GIMMEH")
     var_name = tokens[token_index]["value"]
     token_index += 1
 
@@ -357,7 +349,12 @@ def parse_input_stmt(tokens, token_index):
 def parse_statement_list(tokens, token_index, stop_tokens):     # stop tokens = closing keyword (KTHNXBYE, OIC, etc.)
     statements = []
     while token_index < len(tokens):
-        if tokens[token_index]["type"] in stop_tokens:
+        t_type = tokens[token_index]["type"]
+        if t_type in stop_tokens:
+            return statements, token_index
+
+        # let the block report its missing closing keyword
+        if "KTHXBYE" not in stop_tokens and t_type in ("KTHXBYE", "OIC", "IM OUTTA YR", "IF U SAY SO"):
             return statements, token_index
 
         stmt_node, token_index = parse_statement(tokens, token_index)
@@ -367,7 +364,9 @@ def parse_statement_list(tokens, token_index, stop_tokens):     # stop tokens = 
         statements.append(stmt_node)
 
         if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-            return None, None
+            if t_type == "GTFO":
+                syntax_error(tokens, token_index, "expected a line break after GTFO")
+            syntax_error(tokens, token_index, "expected a line break after statement")
         while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
             token_index += 1
 
@@ -418,6 +417,15 @@ def parse_statement(tokens, token_index):
         # If it's an expression that precedes O RLY?
         expr_node, expr_index = parse_expression(tokens, token_index)
         if expr_index is None:
+            if t_type == "O RLY?":
+                syntax_error(tokens, token_index, "expected a condition expression before O RLY?")
+            if t_type == "I HAS A":
+                syntax_error(tokens, token_index, "I HAS A must be inside WAZZUP")
+            if t_type in ("R", "IS NOW A"):
+                syntax_error(tokens, token_index, f"expected identifier before {t_type}")
+            if t_type in ("HAI", "WAZZUP", "BUHBYE", "YA RLY", "MEBBE", "NO WAI",
+                          "OMG", "OMGWTF", "OIC", "IM OUTTA YR", "IF U SAY SO"):
+                syntax_error(tokens, token_index, f"unexpected {t_type} here")
             return None, None
         
         lookahead = expr_index
@@ -445,17 +453,14 @@ def parse_smoosh_list(tokens, token_index):
             "SMOOSH cannot be nested"
         )
 
-    if token_index >= len(tokens):
-        return None, None
-
     # parse the first expression
-    first_expr, token_index = parse_expression(tokens, token_index)
-    if first_expr is None:
-        return None, None
+    first_expr, token_index = parse_required_expression(
+        tokens, token_index, "expected first expression after SMOOSH"
+    )
 
     # operands should be separated by AN
     if token_index >= len(tokens) or tokens[token_index]["type"] != "AN":
-        return None, None
+        syntax_error(tokens, token_index, "expected AN between operands in SMOOSH")
     token_index += 1
 
     # SMOOSH cannot be nested as the second operand
@@ -466,13 +471,10 @@ def parse_smoosh_list(tokens, token_index):
             "SMOOSH cannot be nested"
         )
 
-    if token_index >= len(tokens):
-        return None, None
-
     # parse the second expression
-    second_expr, token_index = parse_expression(tokens, token_index)
-    if second_expr is None:
-        return None, None
+    second_expr, token_index = parse_required_expression(
+        tokens, token_index, "expected second expression after AN in SMOOSH"
+    )
 
     operands = [first_expr, second_expr]
 
@@ -488,12 +490,9 @@ def parse_smoosh_list(tokens, token_index):
                 "SMOOSH cannot be nested"
             )
 
-        if token_index >= len(tokens):
-            return None, None
-
-        next_expr, token_index = parse_expression(tokens, token_index)
-        if next_expr is None:
-            return None, None
+        next_expr, token_index = parse_required_expression(
+            tokens, token_index, "expected expression after AN in SMOOSH"
+        )
 
         operands.append(next_expr)
 
@@ -505,7 +504,7 @@ def parse_smoosh_list(tokens, token_index):
 
 
 # boolean expression and bool list (for ALL OF & ANY OF)
-def parse_bool_list(tokens, token_index):
+def parse_bool_list(tokens, token_index, op):
     # ALL OF and ANY OF cannot be nested
     if token_index < len(tokens) and tokens[token_index]["type"] in ("ALL OF", "ANY OF"):
         syntax_error(
@@ -514,17 +513,14 @@ def parse_bool_list(tokens, token_index):
             "ALL OF and ANY OF cannot be nested"
         )
 
-    if token_index >= len(tokens):
-        return None, None
-
     # parse the first boolean expression
-    first_expr, token_index = parse_expression(tokens, token_index)
-    if first_expr is None:
-        return None, None
+    first_expr, token_index = parse_required_expression(
+        tokens, token_index, f"expected first operand after {op}"
+    )
 
     # operands should be separated by AN
     if token_index >= len(tokens) or tokens[token_index]["type"] != "AN":
-        return None, None
+        syntax_error(tokens, token_index, f"expected AN between operands in {op}")
     token_index += 1
 
     # ALL OF and ANY OF cannot be nested as the second operand
@@ -535,13 +531,10 @@ def parse_bool_list(tokens, token_index):
             "ALL OF and ANY OF cannot be nested"
         )
 
-    if token_index >= len(tokens):
-        return None, None
-
     # parse the second boolean expression
-    second_expr, token_index = parse_expression(tokens, token_index)
-    if second_expr is None:
-        return None, None
+    second_expr, token_index = parse_required_expression(
+        tokens, token_index, f"expected second operand after AN in {op}"
+    )
 
     operands = [first_expr, second_expr]
 
@@ -557,12 +550,9 @@ def parse_bool_list(tokens, token_index):
                 "ALL OF and ANY OF cannot be nested"
             )
 
-        if token_index >= len(tokens):
-            return None, None
-
-        next_expr, token_index = parse_expression(tokens, token_index)
-        if next_expr is None:
-            return None, None
+        next_expr, token_index = parse_required_expression(
+            tokens, token_index, f"expected operand after AN in {op}"
+        )
 
         operands.append(next_expr)
 
@@ -577,14 +567,16 @@ def parse_boolean_expr(tokens, token_index):
 
     if t_type in ("BOTH OF", "EITHER OF", "WON OF"):
         token_index += 1
-        left_node, token_index = parse_expression(tokens, token_index)
-        if left_node is None or token_index >= len(tokens) or tokens[token_index]["type"] != "AN":
-            return None, None
+        left_node, token_index = parse_required_expression(
+            tokens, token_index, f"expected first operand after {t_type}"
+        )
+        if token_index >= len(tokens) or tokens[token_index]["type"] != "AN":
+            syntax_error(tokens, token_index, f"expected AN between operands in {t_type}")
         token_index += 1
 
-        right_node, token_index = parse_expression(tokens, token_index)
-        if right_node is None:
-            return None, None
+        right_node, token_index = parse_required_expression(
+            tokens, token_index, f"expected second operand after AN in {t_type}"
+        )
 
         return {
             "node_type" : "BinaryOp",
@@ -596,9 +588,9 @@ def parse_boolean_expr(tokens, token_index):
 
     elif t_type == "NOT":
         token_index += 1
-        operand_node, token_index = parse_expression(tokens, token_index)
-        if operand_node is None:
-            return None, None
+        operand_node, token_index = parse_required_expression(
+            tokens, token_index, "expected operand after NOT"
+        )
         return {
             "node_type": "UnaryOp",
             "op": "NOT",
@@ -608,9 +600,11 @@ def parse_boolean_expr(tokens, token_index):
 
     elif t_type in ("ALL OF", "ANY OF"):
         token_index += 1
-        operands, token_index = parse_bool_list(tokens, token_index)
-        if operands is None or token_index >= len(tokens) or tokens[token_index]["type"] != "MKAY":
-            return None, None
+        operands, token_index = parse_bool_list(tokens, token_index, t_type)
+        if token_index >= len(tokens) or tokens[token_index]["type"] != "MKAY":
+            if token_index < len(tokens) and tokens[token_index]["type"] != "NEWLINE":
+                syntax_error(tokens, token_index, f"expected AN or MKAY after {t_type} operand")
+            syntax_error(tokens, token_index, f"expected MKAY to close {t_type}")
         return {
             "node_type": "Any/AllOP",
             "op": t_type,
@@ -630,17 +624,18 @@ def parse_comparison_expr(tokens, token_index):
 
     if t_type in ("BOTH SAEM", "DIFFRINT"):
         token_index += 1
-        left_node, token_index = parse_expression(tokens, token_index)
+        left_node, token_index = parse_required_expression(
+            tokens, token_index, f"expected first operand after {t_type}"
+        )
 
-        if left_node is None or token_index >= len(tokens) or tokens[token_index]["type"] != "AN":
-            return None, None
+        if token_index >= len(tokens) or tokens[token_index]["type"] != "AN":
+            syntax_error(tokens, token_index, f"expected AN between operands in {t_type}")
         
         token_index += 1
 
-        right_node, token_index = parse_expression(tokens, token_index)
-
-        if right_node is None:
-            return None, None
+        right_node, token_index = parse_required_expression(
+            tokens, token_index, f"expected second operand after AN in {t_type}"
+        )
         
         return {
             "node_type": "BinaryOp",
@@ -661,16 +656,16 @@ def parse_typecast_expr(tokens, token_index):
     line = tokens[token_index]["line"]
     token_index += 1
 
-    expr_node, token_index = parse_expression(tokens, token_index)
-    if expr_node is None:
-        return None, None
+    expr_node, token_index = parse_required_expression(
+        tokens, token_index, "expected expression after MAEK"
+    )
 
     # optional, no return when not A
     if token_index < len(tokens) and tokens[token_index]["type"] == "A":
         token_index += 1
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "TYPE Literal":
-        return None, None
+        syntax_error(tokens, token_index, "expected target type in MAEK")
 
     target_type = tokens[token_index]["value"]
     return {
@@ -696,7 +691,7 @@ def parse_typecast_stmt(tokens, token_index):
     token_index += 1
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "TYPE Literal":
-        return None, None
+        syntax_error(tokens, token_index, "expected target type after IS NOW A")
 
     target_type = tokens[token_index]["value"]
 
@@ -720,9 +715,9 @@ def parse_assignment_stmt(tokens, token_index):
         return None, None
     token_index += 1
 
-    expr_node, token_index = parse_expression(tokens, token_index)
-    if expr_node is None:
-        return None, None
+    expr_node, token_index = parse_required_expression(
+        tokens, token_index, "expected expression after R"
+    )
 
     return {
         "node_type":"AssignmentStmt",
@@ -736,7 +731,7 @@ def parse_assignment_stmt(tokens, token_index):
 
 def parse_if_then_stmt(tokens, token_index, condition_expr=None):
     if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-        return None, None
+        syntax_error(tokens, token_index, "expected a line break before O RLY?")
 
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
         token_index += 1
@@ -746,18 +741,18 @@ def parse_if_then_stmt(tokens, token_index, condition_expr=None):
     token_index += 1
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-        return None, None
+        syntax_error(tokens, token_index, "expected a line break after O RLY?")
 
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
         token_index += 1
 
     # YA RLY should come first
     if token_index >= len(tokens) or tokens[token_index]["type"] != "YA RLY":
-        return None, None
+        syntax_error(tokens, token_index, "expected YA RLY after O RLY?")
     token_index += 1
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-        return None, None
+        syntax_error(tokens, token_index, "expected a line break after YA RLY")
 
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
         token_index += 1
@@ -779,12 +774,12 @@ def parse_if_then_stmt(tokens, token_index, condition_expr=None):
         token_index += 1
 
         # MEBBE should be followed by an expression
-        mebbe_condition, token_index = parse_expression(tokens, token_index)
-        if mebbe_condition is None:
-            return None, None
+        mebbe_condition, token_index = parse_required_expression(
+            tokens, token_index, "expected condition expression after MEBBE"
+        )
 
         if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-            return None, None
+            syntax_error(tokens, token_index, "expected a line break after MEBBE condition")
 
         while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
             token_index += 1
@@ -811,7 +806,7 @@ def parse_if_then_stmt(tokens, token_index, condition_expr=None):
         token_index += 1
 
         if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-            return None, None
+            syntax_error(tokens, token_index, "expected a line break after NO WAI")
 
         while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
             token_index += 1
@@ -826,7 +821,7 @@ def parse_if_then_stmt(tokens, token_index, condition_expr=None):
             return None, None
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "OIC":
-        return None, None
+        syntax_error(tokens, token_index, "expected OIC to close O RLY?")
 
     return {
         "node_type": "IfStmt",
@@ -848,7 +843,7 @@ def parse_switch_case_stmt(tokens, token_index):
     token_index += 1
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-        return None, None
+        syntax_error(tokens, token_index, "expected a line break after WTF?")
     
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
         token_index += 1
@@ -860,12 +855,13 @@ def parse_switch_case_stmt(tokens, token_index):
         token_index += 1 
         
         # Must be followed by a literal
-        case_lit, token_index = parse_literal(tokens, token_index)
+        case_lit, new_index = parse_literal(tokens, token_index)
         if case_lit is None:
-            return None, None
+            syntax_error(tokens, token_index, "expected literal after OMG")
+        token_index = new_index
 
         if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-            return None, None
+            syntax_error(tokens, token_index, "expected a line break after OMG literal")
         while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
             token_index += 1
 
@@ -877,14 +873,14 @@ def parse_switch_case_stmt(tokens, token_index):
         cases.append({"literal": case_lit, "body": case_body})
 
     if not cases:
-        return None, None
+        syntax_error(tokens, token_index, "expected at least one OMG case after WTF?")
 
     # <default_case> ::= OMGWTF <linebreak> <statement_list>
     default_body = []
     if token_index < len(tokens) and tokens[token_index]["type"] == "OMGWTF":
         token_index += 1
         if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-            return None, None
+            syntax_error(tokens, token_index, "expected a line break after OMGWTF")
         while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
             token_index += 1
         
@@ -893,7 +889,7 @@ def parse_switch_case_stmt(tokens, token_index):
             return None, None
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "OIC":
-        return None, None
+        syntax_error(tokens, token_index, "expected OIC to close WTF?")
 
     return {
         "node_type": "SwitchStmt",
@@ -911,26 +907,26 @@ def parse_loop_stmt(tokens, token_index):
     token_index += 1
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
-        return None, None
+        syntax_error(tokens, token_index, "expected loop label after IM IN YR")
 
     start_label = tokens[token_index]["value"]
     token_index += 1
 
     #<operation>
     if token_index >= len(tokens) or tokens[token_index]["type"] not in ("UPPIN", "NERFIN"):
-        return None, None
+        syntax_error(tokens, token_index, "expected UPPIN or NERFIN after loop label")
     op = tokens[token_index]["type"]
     token_index += 1
 
 
     # YR
     if token_index >= len(tokens) or tokens[token_index]["type"] != "YR":
-        return None, None
+        syntax_error(tokens, token_index, "expected YR after loop operation")
     token_index += 1
 
     # variable
     if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
-        return None, None
+        syntax_error(tokens, token_index, "expected loop variable after YR")
     var_name = tokens[token_index]["value"]
     token_index += 1
 
@@ -940,13 +936,13 @@ def parse_loop_stmt(tokens, token_index):
     if token_index < len(tokens) and tokens[token_index]["type"] in ("TIL", "WILE"):
         cond_type = tokens[token_index]["type"]
         token_index += 1
-        cond_expr, token_index = parse_expression(tokens, token_index)
-        if cond_expr is None:
-            return None, None
+        cond_expr, token_index = parse_required_expression(
+            tokens, token_index, f"expected condition expression after {cond_type}"
+        )
 
     #<linebreak>
     if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-        return None, None
+        syntax_error(tokens, token_index, "expected a line break after loop header")
     
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
         token_index += 1
@@ -958,15 +954,15 @@ def parse_loop_stmt(tokens, token_index):
 
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "IM OUTTA YR":
-        return None, None
+        syntax_error(tokens, token_index, "expected IM OUTTA YR to close the loop")
     token_index += 1
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
-        return None, None
+        syntax_error(tokens, token_index, "expected loop label after IM OUTTA YR")
     
     end_label = tokens[token_index]["value"]
     if start_label != end_label:            # start label and end label must match
-        return None, None
+        syntax_error(tokens, token_index, f"expected closing loop label '{start_label}', found '{end_label}'")
 
     return {
         "node_type":"LoopStmt",
@@ -993,18 +989,16 @@ def parse_function_def(tokens, token_index):
 
     # <function_name>
     if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
-        return None, None
+        syntax_error(tokens, token_index, "expected function name after HOW IZ I")
     func_name = tokens[token_index]["value"]
     token_index += 1
 
     # <parameter_list>
     params, token_index = parse_parameter_list(tokens, token_index)
-    if params is None:
-        return None, None
 
     # <linebreak>
     if token_index >= len(tokens) or tokens[token_index]["type"] != "NEWLINE":
-        return None, None
+        syntax_error(tokens, token_index, "expected a line break after function header")
     while token_index < len(tokens) and tokens[token_index]["type"] == "NEWLINE":
         token_index += 1
 
@@ -1014,7 +1008,7 @@ def parse_function_def(tokens, token_index):
         return None, None
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "IF U SAY SO":
-        return None, None
+        syntax_error(tokens, token_index, "expected IF U SAY SO to close the function")
 
     return {
         "node_type":"FunctionDef",
@@ -1037,16 +1031,14 @@ def parse_function_call(tokens, token_index):
     token_index += 1
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
-        return None, None
+        syntax_error(tokens, token_index, "expected function name after I IZ")
     func_name = tokens[token_index]["value"]
     token_index += 1
 
     args, token_index = parse_argument_list(tokens, token_index)
-    if args is None:
-        return None, None
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "MKAY":
-        return None, None
+        syntax_error(tokens, token_index, "expected MKAY to close the function call")
 
     return {
         "node_type": "FunctionCall",
@@ -1067,9 +1059,9 @@ def parse_return_stmt(tokens, token_index):
     # either FOUND YR
     if t_type == "FOUND YR":
         token_index += 1
-        expr_node, token_index = parse_expression(tokens, token_index)
-        if expr_node is None:
-            return None, None
+        expr_node, token_index = parse_required_expression(
+            tokens, token_index, "expected expression after FOUND YR"
+        )
         return {
             "node_type":"ReturnStmt",
             "op": "FOUND YR",
@@ -1100,7 +1092,7 @@ def parse_parameter_list(tokens, token_index):
     token_index += 1
 
     if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
-        return None, None
+        syntax_error(tokens, token_index, "expected parameter name after YR")
     params.append(tokens[token_index]["value"])
     token_index += 1
 
@@ -1111,9 +1103,15 @@ def parse_parameter_list(tokens, token_index):
         token_index += 2  # Consume "AN" and "YR"
 
         if token_index >= len(tokens) or tokens[token_index]["type"] != "IDENTIFIER":
-            return None, None
+            syntax_error(tokens, token_index, "expected parameter name after AN YR")
         params.append(tokens[token_index]["value"])
         token_index += 1
+
+    if token_index < len(tokens):
+        if tokens[token_index]["type"] == "YR":
+            syntax_error(tokens, token_index, "expected AN before the next parameter")
+        if tokens[token_index]["type"] == "AN":
+            syntax_error(tokens, token_index + 1, "expected YR after AN before the next parameter")
 
     return params, token_index
 
@@ -1129,9 +1127,9 @@ def parse_argument_list(tokens, token_index):
     token_index += 1
 
     # expression
-    first_arg, token_index = parse_expression(tokens, token_index)
-    if first_arg is None:
-        return None, None
+    first_arg, token_index = parse_required_expression(
+        tokens, token_index, "expected argument expression after YR"
+    )
     args.append(first_arg)
 
     # <additional_args>
@@ -1140,9 +1138,15 @@ def parse_argument_list(tokens, token_index):
            and tokens[token_index + 1]["type"] == "YR"):
         token_index += 2  # Consume "AN" and "YR"
 
-        next_arg, token_index = parse_expression(tokens, token_index)
-        if next_arg is None:
-            return None, None
+        next_arg, token_index = parse_required_expression(
+            tokens, token_index, "expected argument expression after AN YR"
+        )
         args.append(next_arg)
+
+    if token_index < len(tokens):
+        if tokens[token_index]["type"] == "YR":
+            syntax_error(tokens, token_index, "expected AN before the next argument")
+        if tokens[token_index]["type"] == "AN":
+            syntax_error(tokens, token_index + 1, "expected YR after AN before the next argument")
 
     return args, token_index
