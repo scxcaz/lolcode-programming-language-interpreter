@@ -93,7 +93,6 @@ def tokenize(source_code: str) -> list[dict[str, object]]:
     tokens: list[dict[str, object]] = []
     in_multiline_comment = False
     comment_start_line = 0
-    inside_program = False          # checks if inside hai or kthnxbye (for comments sake)
 
     for line_number, raw_line in enumerate(source_code.splitlines(), start=1):
         indent = len(raw_line) - len(raw_line.lstrip())
@@ -115,8 +114,6 @@ def tokenize(source_code: str) -> list[dict[str, object]]:
 
         opening = re.match(r"^OBTW\b", line)
         if opening:
-            if not inside_program:
-                raise LexError("Comments are not allowed outside HAI and KTHNXBYE", line_number, column, "OBTW")
             same_line_close = re.search(r"\bTLDR\b", line[opening.end():])
             if same_line_close:
                 raise LexError(
@@ -140,8 +137,6 @@ def tokenize(source_code: str) -> list[dict[str, object]]:
 
             btw = re.match(r"^BTW\b", line)
             if btw:
-                if not inside_program:
-                    raise LexError("Comments are not allowed outside HAI and KTHNXBYE", line_number, column, "BTW")
                 tokens.append(_token("BTW", btw.group(0), line_number))
                 break
             if re.match(r"^OBTW\b", line):
@@ -154,10 +149,6 @@ def tokenize(source_code: str) -> list[dict[str, object]]:
                 match = re.match(pattern, line)
                 if match:
                     lexeme = match.group(0)
-                    if token_type == "HAI":
-                        inside_program = True
-                    elif token_type == "KTHXBYE":
-                        inside_program = False
                     tokens.append(_token(token_type, lexeme, line_number))
                     line = line[len(lexeme):]
                     column += len(lexeme)
