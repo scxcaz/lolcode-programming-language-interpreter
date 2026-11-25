@@ -60,11 +60,10 @@ def cast_value(val_obj, target_type, line=None):
             return {"type": "NUMBR", "value": int(value)}
 
         # converts a numeric YARN to NUMBR
+        # to_number applies the spec's rule (only digits, - and .), so "1e3" or "inf" are rejected
         if val_type == "YARN":
-            try:
-                return {"type": "NUMBR", "value": int(float(value))}
-            except ValueError:
-                semantic_error(f"Cannot cast '{value}' to NUMBR", line)
+            number = to_number(val_obj, line)
+            return {"type": "NUMBR", "value": int(number["value"])}
 
         # casts to NUMBAR
     
@@ -84,12 +83,10 @@ def cast_value(val_obj, target_type, line=None):
         if val_type == "NUMBR":
             return {"type": "NUMBAR", "value": float(value)}
 
-        # converts a numeric YARN to NUMBAR
+        # converts a numeric YARN to NUMBAR (same strict check as NUMBR above)
         if val_type == "YARN":
-            try:
-                return {"type": "NUMBAR", "value": float(value)}
-            except ValueError:
-                semantic_error(f"Cannot cast '{value}' to NUMBAR", line)
+            number = to_number(val_obj, line)
+            return {"type": "NUMBAR", "value": float(number["value"])}
     
         # casts to YARN
     
