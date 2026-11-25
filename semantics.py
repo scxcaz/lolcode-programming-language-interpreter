@@ -107,10 +107,13 @@ def cast_value(val_obj, target_type, line=None):
         if val_type == "NUMBR":
             return {"type": "YARN", "value": str(value)}
 
-        # NUMBAR becomes a string with up to two decimal places
+        # NUMBAR becomes a string truncated to two decimal places (spec: typecasting table)
+        # cuts the text instead of int(value * 100), which turned 0.29 into 0.28 because of float error
+        # + 0.0 keeps tiny negatives like -0.001 from printing as -0.0
         if val_type == "NUMBAR":
-            truncated = int(value * 100) / 100
-            return {"type": "YARN", "value": str(truncated)}
+            text = f"{value:.10f}"
+            cut = text[:text.index(".") + 3]
+            return {"type": "YARN", "value": str(float(cut) + 0.0)}
     
     # catches any unsupported typecasting
     semantic_error(
