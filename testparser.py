@@ -194,14 +194,20 @@ def run_test():
     print("\n" + "="*40 + "\n")
 
     print("--- 2. PARSING & BUILDING AST ---")
-    ast = parse(tokens)
-
-    if ast is None:
-        print("Syntax Error: Parser returned None.")
+    # parses the tokens and catches specific syntax errors
+    try:
+        ast = parse(tokens)
+    except SyntaxError as error:
+        print(error)
         return
-    else:
-        print("Parse Successful! Generated AST:\n")
-        pprint.pprint(ast, sort_dicts=False, indent=2, width=100)
+
+    # fallback for parser errors that do not have a specific message 
+    if ast is None:
+        print("Syntax error: the program does not follow LOLCODE syntax")
+        return
+
+    print("Parse Successful! Generated AST:\n")
+    pprint.pprint(ast, sort_dicts=False, indent=2, width=100)
 
     print("--- 3. SEMANTIC ANALYSIS & SYMBOL TABLE ---")
     try:
