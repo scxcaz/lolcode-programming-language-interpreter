@@ -479,7 +479,9 @@ def parse_smoosh_list(tokens, token_index):
     operands = [first_expr, second_expr]
 
     # parse additional operands if there are more
-    while token_index < len(tokens) and tokens[token_index]["type"] == "AN":
+    # stops at "AN YR": that belongs to the function call's next argument, not to SMOOSH
+    while (token_index < len(tokens) and tokens[token_index]["type"] == "AN"
+           and not (token_index + 1 < len(tokens) and tokens[token_index + 1]["type"] == "YR")):
         token_index += 1
 
         # SMOOSH cannot be nested as another operand
