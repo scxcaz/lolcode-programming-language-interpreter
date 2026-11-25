@@ -458,7 +458,6 @@ def execute_statement(stmt, symbol_table):
 
         value = evaluate_expr(stmt["expr"], symbol_table)
         symbol_table[var_name] = value
-        symbol_table["IT"] = value
         return
 
     # standalone expression
@@ -470,12 +469,10 @@ def execute_statement(stmt, symbol_table):
     # VISIBLE
     if node_type == "PrintStmt":
         values = []
-        last_value = None
 
         # evaluates every expression and converts it to YARN before printing
         for expr in stmt["expressions"]:
             value = evaluate_expr(expr, symbol_table)
-            last_value = value
 
             yarn_value = cast_value(
                 value,
@@ -487,10 +484,7 @@ def execute_statement(stmt, symbol_table):
 
         print("".join(values))
 
-        # stores the already evaluated last expression in IT
-        if last_value is not None:
-            symbol_table["IT"] = last_value
-
+        # VISIBLE does not change IT; only a bare expression does
         return
 
     # GIMMEH gets user input and stores it as a YARN
@@ -513,7 +507,6 @@ def execute_statement(stmt, symbol_table):
         }
 
         symbol_table[var_name] = value
-        symbol_table["IT"] = value
         return
     
     # handles O RLY? if-else statements
@@ -593,7 +586,6 @@ def execute_statement(stmt, symbol_table):
         )
 
         symbol_table[var_name] = new_value
-        symbol_table["IT"] = new_value
         return
     
     # handles GTFO and FOUND YR
